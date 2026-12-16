@@ -123,12 +123,11 @@ export function VueStations() {
           <div aria-live="polite" aria-busy={charge}>
             {m ? (
               <div className="hero">
-                <div className="ring" style={{ ['--p' as any]: plusChere && plusChere > m.prix! ? '78%' : '50%' }}><div><b>{km(m.distanceKm)}</b>de vous</div></div>
                 <div>
                   <span className="bd cheap">La moins chère du rayon</span>
                   <div className="price">{prix(m.prix)}<small>€/L</small></div>
                   <h2>{m.adresse}</h2>
-                  <p className="muted" style={{ margin: 0 }}>{m.cp} {m.ville} · mis à jour {dateMaj(m.miseAJour)}</p>
+                  <p className="muted" style={{ margin: 0 }}>{m.cp} {m.ville} · à {km(m.distanceKm)} · mis à jour {dateMaj(m.miseAJour)}</p>
                   {plusChere != null && plusChere > m.prix! && <p style={{ margin: '6px 0 0' }}>Soit <b className="num">{prix(plusChere - m.prix!)} €/L</b> de moins que la plus chère du rayon.</p>}
                   <div className="acts"><button className="btn p" type="button" onClick={() => choisir(m.id)}>Voir la fiche</button></div>
                 </div>

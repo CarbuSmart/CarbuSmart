@@ -78,7 +78,7 @@ export function VueFlotte({ u, entreprise }: { u: Utilisateur; entreprise?: numb
     <section className="v" aria-labelledby="h-fl">
       <div className="top">
         <div><h1 id="h-fl">{variation == null ? `Prix du ${carburant}` : `Le ${carburant} a ${variation >= 0 ? 'pris' : 'perdu'} ${Math.abs(variation).toFixed(1).replace('.', ',')} c€/L en ${histo.length} jours`}</h1>
-          <p className="muted" style={{ margin: '8px 0 0' }}>{flotte?.nom ? `Cockpit flotte · ${flotte.nom}` : 'Prix moyens des stations du département'}</p></div>
+          <p className="muted" style={{ margin: '8px 0 0' }}>{flotte?.nom ? `Tableau de bord flotte · ${flotte.nom}` : 'Prix moyens des stations du département'}</p></div>
         <span className="stamp">Département {dep}</span>
       </div>
       {err && <p className="etat err" role="alert">{err}</p>}

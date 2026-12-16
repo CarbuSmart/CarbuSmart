@@ -36,7 +36,7 @@ export function VueCarte() {
             libelle="Carte de France des stations-service, colorées selon le prix. Flèches pour déplacer, plus et moins pour zoomer ; la liste des moins chères est à côté." />}
           <div className="mbar">
             <div className="seg" role="group" aria-label="Carburant affiché">{CARBURANTS.map(c => <button key={c} type="button" aria-pressed={c === carburant} onClick={() => setCarburant(c)}>{c}</button>)}</div>
-            <label className="sw" style={{ background: 'var(--card)', borderRadius: 999, padding: '0 14px', boxShadow: '0 0 0 1px var(--line)' }}>
+            <label className="sw" style={{ boxShadow: '0 0 0 1px var(--line)' }}>
               <input type="checkbox" checked={sansAutoroute} onChange={e => setSansAutoroute(e.target.checked)} /> Sans autoroute</label>
           </div>
           {bornes.length > 0 && (
