@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CarbuSmart</title>
+<meta name="claude:search" content="Prototype de site CarbuSmart pour comparer les prix des carburants. Un conducteur trouve la station la moins chère et ouverte autour d'une ville, un gestionnaire de flotte suit l'évolution des prix, compare les départements et simule ses économies, un chargé de clientèle prépare des recommandations à valider. Une carte interactive montre toutes les stations colorées selon le prix, avec leurs prix au clic. Interface grise et blanche à accent orange, barre latérale sombre et assistant IA en panneau de discussion, dans l'esprit d'un tableau de bord d'application mobile.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9e8e4,#121315);--card:light-dark(#fff,#1d1f22);--soft:light-dark(#f4f3f0,#26282c);--ink:light-dark(#14181f,#f1f0ec);--ink2:light-dark(#4a515c,#b8bcc3);--line:light-dark(#d6d4ce,#383b40);--side:light-dark(#2c2e32,#0b0c0d);--acc:light-dark(#b23e17,#ff8a5c);--accfill:light-dark(#e8603c,#e8603c);--onacc:light-dark(#fff,#1a0d07);--route:#1c6b3a;--auto:#1f4e9e;--rupt:light-dark(#b42318,#ff8a80);--warn:light-dark(#b54708,#ffb366);--focus:#f5c400;--num:"Barlow Semi Condensed",ui-sans-serif,system-ui,sans-serif;--txt:"Atkinson Hyperlegible Next","Atkinson Hyperlegible",ui-sans-serif,system-ui,sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 var(--txt);overflow-x:clip}
+h1,h2,h3{font-family:var(--num);font-weight:700;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,4.4vw,50px)}h2{font-size:24px}h3{font-size:20px}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px;box-shadow:0 0 0 6px var(--ink)}
+.num{font-family:var(--num);font-variant-numeric:tabular-nums}
+.muted{color:var(--ink2)}.small{font-size:15px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.skip{position:absolute;left:-999px;top:8px;background:var(--card);padding:10px 16px;border-radius:12px;z-index:9}.skip:focus{left:16px}
+.app{display:grid;grid-template-columns:248px minmax(0,1fr);min-height:100%}
+.side{background:var(--side);color:#f1f0ec;padding:24px 16px;display:flex;flex-direction:column;gap:6px;position:sticky;top:0;height:100vh}
+.brand{display:flex;align-items:center;gap:10px;font-family:var(--num);font-size:26px;font-weight:700;padding:4px 10px 22px}
+.brand svg{width:34px;height:34px}
+.nav a{display:flex;align-items:center;gap:12px;color:#d9dad6;text-decoration:none;padding:12px 12px;border-radius:999px;min-height:48px}
+.nav a svg{width:22px;height:22px;flex:none}
+.nav a[aria-current=page]{background:#f1f0ec;color:#14181f;font-weight:700}
+.nav a:hover:not([aria-current]){background:#3c3f44}
+.sidefoot{margin-top:auto;background:#3a3d42;border-radius:22px;padding:16px;font-size:15px;color:#e4e4e0}
+.sidefoot b{display:block;font-family:var(--num);font-size:19px;color:#fff;margin-bottom:4px}
+main{padding:28px clamp(16px,3vw,40px) 110px;max-width:1320px;width:100%}
+.top{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;flex-wrap:wrap;margin-bottom:22px}
+.stamp{font-size:15px;color:var(--ink2);background:var(--card);border-radius:999px;padding:8px 14px;display:inline-flex;gap:8px;align-items:center}
+.stamp svg{width:18px;height:18px}
+.nav .sh{display:none}
+@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}.side{position:fixed;inset:auto 12px 12px 12px;height:auto;flex-direction:row;padding:8px;border-radius:999px;z-index:5;justify-content:space-between}.brand,.sidefoot{display:none}.nav{display:contents}.nav a{flex:1;justify-content:center;padding:10px 6px;font-size:14px;flex-direction:column;gap:2px;border-radius:999px}.nav a span{font-size:13px}.nav .lg{display:none}.nav .sh{display:inline}}
+</style>
+<a class="skip" href="#main">Aller au contenu</a>
+<div class="app">
+<nav class="side" aria-label="Espaces CarbuSmart">
+  <div class="brand"><svg viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="10" fill="#e8603c"/><path d="M10 25V10a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v15M8 25h15M12 12h7v5h-7zM21 14l3 2v6a1.5 1.5 0 0 0 3 0v-8l-3-3" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>CarbuSmart</div>
+  <div class="nav">
+    <a href="#conducteur" data-v="conducteur"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h14M7 7h6v4H7zM15 9l3 2v6a1.5 1.5 0 0 0 3 0V9l-3-3"/></svg><span class="lg">Trouver une station</span><span class="sh">Stations</span></a>
+    <a href="#carte" data-v="carte"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/></svg><span class="lg">Carte des stations</span><span class="sh">Carte</span></a>
+    <a href="#flotte" data-v="flotte"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h18M6 16l4-5 3 3 5-7"/></svg><span class="lg">Cockpit flotte</span><span class="sh">Flotte</span></a>
+    <a href="#pro" data-v="pro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/></svg><span class="lg">Espace pro</span><span class="sh">Pro</span></a>
+    <a href="#assistant" data-v="assistant"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 10h8M8 13h5"/></svg><span class="lg">Assistant IA</span><span class="sh">Assistant</span></a>
+  </div>
+  <div class="sidefoot"><b>Données du 31 janvier 2026</b>Extrait open data prix-carburants, relevés jusqu'à 14:20. Prototype Master DASI.</div>
+</nav>
+
+<main id="main" tabindex="-1">
+
+<!-- ============ CONDUCTEUR ============ -->
+<style>
+.v{display:none}.v.on{display:block}
+.cgrid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:22px;align-items:start}
+@media(max-width:1100px){.cgrid{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--card);border-radius:28px;padding:22px}
+.search{display:grid;gap:16px;margin-bottom:18px}
+.field label,.lbl{display:block;font-size:15px;color:var(--ink2);margin-bottom:6px;font-weight:600}
+.inp{width:100%;min-height:52px;border-radius:16px;border:2px solid var(--line);background:var(--soft);padding:10px 16px;font-size:17px}
+.seg{display:flex;flex-wrap:wrap;gap:6px;background:var(--soft);border-radius:999px;padding:5px;width:fit-content;max-width:100%}
+.seg button{border:0;background:transparent;border-radius:999px;min-height:44px;padding:8px 16px;cursor:pointer;font-weight:600;color:var(--ink2)}
+.seg button[aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 0 var(--line),0 0 0 1px var(--line)}
+.row2{display:flex;flex-wrap:wrap;gap:12px 22px;align-items:center}
+.sw{display:inline-flex;align-items:center;gap:12px;cursor:pointer;min-height:44px;font-weight:600}
+.sw input{appearance:none;width:52px;height:30px;border-radius:999px;background:var(--line);position:relative;cursor:pointer;margin:0}
+.sw input::after{content:"";position:absolute;top:4px;left:4px;width:22px;height:22px;border-radius:50%;background:#fff;transition:.15s}
+.sw input:checked{background:var(--acc)}.sw input:checked::after{left:26px}
+.hero{background:var(--card);border-radius:32px;padding:26px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 26px;align-items:center;margin-bottom:18px;position:relative;overflow:hidden}
+.hero::after{content:"";position:absolute;right:-110px;top:-110px;width:220px;height:220px;border-radius:50%;border:26px solid var(--accfill);opacity:.16;pointer-events:none}
+.ring{width:118px;height:118px;border-radius:50%;background:conic-gradient(var(--accfill) var(--p,70%),var(--soft) 0);display:grid;place-items:center}
+.ring div{width:92px;height:92px;border-radius:50%;background:var(--card);display:grid;place-items:center;text-align:center;font-size:13px;line-height:1.2;color:var(--ink2)}
+.ring b{display:block;font-family:var(--num);font-size:24px;color:var(--ink)}
+.price{font-family:var(--num);font-weight:700;font-size:clamp(52px,7vw,72px);line-height:1;letter-spacing:-.5px}
+.price small{font-size:22px;font-weight:600;color:var(--ink2);margin-left:6px}
+.hero h2{font-size:26px;margin:6px 0 2px}
+.acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.btn{display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:10px 20px;border-radius:999px;border:2px solid transparent;font-weight:700;cursor:pointer;text-decoration:none;font-size:16px}
+.btn.p{background:var(--acc);color:var(--onacc)}.btn.s{background:var(--soft);color:var(--ink);border-color:var(--line)}
+.btn svg{width:20px;height:20px}
+@media(max-width:560px){.hero{grid-template-columns:minmax(0,1fr)}.ring{display:none}}
+.badges{display:flex;flex-wrap:wrap;gap:6px}
+.bd{display:inline-flex;align-items:center;gap:5px;font-size:14px;font-weight:700;border-radius:999px;padding:3px 11px;line-height:1.5}
+.bd.cheap{background:var(--acc);color:var(--onacc)}.bd.route{background:var(--route);color:#fff}.bd.auto{background:var(--auto);color:#fff}
+.bd.old{background:transparent;color:var(--warn);border:2px solid var(--warn)}.bd.info{background:var(--soft);color:var(--ink2)}
+.list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.list li button{all:unset;box-sizing:border-box;width:100%;display:grid;grid-template-columns:92px minmax(0,1fr) auto;gap:6px 16px;align-items:center;background:var(--card);border-radius:22px;padding:14px 18px;cursor:pointer;min-height:76px}
+.list li button:focus-visible{outline:3px solid var(--focus);box-shadow:0 0 0 6px var(--ink)}
+.list li button[aria-current=true]{box-shadow:inset 0 0 0 2px var(--acc)}
+.lp{font-family:var(--num);font-weight:700;font-size:30px}
+.la{font-weight:700}.ls{font-size:15px;color:var(--ink2)}
+.km{font-family:var(--num);font-size:20px;font-weight:600;text-align:right;white-space:nowrap}
+.hid{margin-top:14px;background:var(--card);border-radius:22px;padding:4px 18px}
+.hid summary{cursor:pointer;min-height:52px;display:flex;align-items:center;font-weight:700}
+.hid ul{margin:0 0 14px;padding-left:20px;color:var(--ink2)}
+.fiche{position:sticky;top:20px}
+.fiche .close{display:none}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px;margin:14px 0}
+.pc{background:var(--soft);border-radius:18px;padding:10px 14px}.pc b{display:block;font-family:var(--num);font-size:26px}.pc.r{color:var(--rupt)}.pc.r b{text-decoration:line-through}
+.hours{width:100%;border-collapse:collapse;font-size:15px}.hours td{padding:6px 0;border-bottom:1px solid var(--line)}.hours tr.today td{font-weight:700}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.chip{background:var(--soft);border-radius:999px;padding:4px 12px;font-size:14px}
+@media(max-width:1100px){.fiche{position:fixed;inset:0;z-index:8;border-radius:0;overflow:auto;display:none;padding-bottom:110px}.fiche.open{display:block}.fiche .close{display:inline-flex}}
+</style>
+<section class="v" id="v-conducteur" aria-labelledby="h-cond">
+  <div class="top">
+    <div><h1 id="h-cond">Gazole autour de La Seyne-sur-Mer</h1><p class="muted" id="sub-cond" style="margin:8px 0 0"></p></div>
+    <span class="stamp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Samedi 31 janvier 2026, 14:20</span>
+  </div>
+  <div class="cgrid">
+    <div>
+      <form class="panel search" id="f-search" role="search">
+        <div class="field"><label for="ville">Ville ou code postal</label><input class="inp" id="ville" list="villes" value="La Seyne-sur-Mer" autocomplete="off"><datalist id="villes"></datalist></div>
+        <div><span class="lbl" id="l-carb">Carburant</span><div class="seg" id="carb" role="group" aria-labelledby="l-carb"></div></div>
+        <div class="row2">
+          <label class="sw"><input type="checkbox" id="noauto" checked> Éviter les autoroutes</label>
+          <div><span class="lbl" id="l-ray" style="display:inline;margin-right:8px">Rayon</span><div class="seg" id="ray" role="group" aria-labelledby="l-ray" style="display:inline-flex;vertical-align:middle"></div></div>
+        </div>
+      </form>
+      <div id="hero" aria-live="polite"></div>
+      <h2 class="sr">Toutes les stations</h2>
+      <ul class="list" id="list"></ul>
+      <details class="hid" id="hidden"><summary></summary><ul></ul></details>
+    </div>
+    <aside class="panel fiche" id="fiche" aria-labelledby="f-title"></aside>
+  </div>
+</section>
+
+<!-- ============ CARTE ============ -->
+<style>
+.mgrid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:18px;align-items:start}
+@media(max-width:1100px){.mgrid{grid-template-columns:minmax(0,1fr)}}
+.mapw{position:relative;background:var(--card);border-radius:28px;overflow:hidden;height:min(72vh,680px);min-height:420px}
+#map{width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#map:active{cursor:grabbing}
+.mtools{position:absolute;right:14px;top:14px;display:grid;gap:8px}
+.mtools button{width:48px;height:48px;border-radius:50%;border:0;background:var(--card);box-shadow:0 0 0 1px var(--line);font-size:24px;font-weight:700;cursor:pointer}
+.mbar{position:absolute;left:14px;top:14px;right:76px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.mbar .seg{background:var(--card);box-shadow:0 0 0 1px var(--line)}
+.legend{position:absolute;left:14px;bottom:14px;background:var(--card);border-radius:18px;padding:10px 14px;font-size:14px;box-shadow:0 0 0 1px var(--line);max-width:calc(100% - 28px)}
+.legend .lr{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:4px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.mload{position:absolute;inset:0;display:grid;place-items:center;font-weight:700;color:var(--ink2)}
+.mside{display:grid;gap:18px}
+.top10{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
+.top10 button{all:unset;box-sizing:border-box;width:100%;display:grid;grid-template-columns:62px minmax(0,1fr);gap:10px;align-items:center;background:var(--soft);border-radius:16px;padding:8px 12px;cursor:pointer;min-height:48px;font-size:15px}
+.top10 button:focus-visible{outline:3px solid var(--focus);box-shadow:0 0 0 6px var(--ink)}
+.top10 b{font-family:var(--num);font-size:20px}
+</style>
+<section class="v" id="v-carte" aria-labelledby="h-map">
+  <div class="top">
+    <div><h1 id="h-map">Toutes les stations de la base</h1><p class="muted" id="sub-map" style="margin:8px 0 0">Chargement des stations…</p></div>
+    <form class="ask" id="mapf" role="search" style="min-width:min(100%,340px)"><label for="mq" class="sr">Aller à une ville ou un code postal</label><input id="mq" placeholder="Ville ou code postal" autocomplete="off"><button class="btn p" type="submit">Aller</button></form>
+  </div>
+  <div class="mgrid">
+    <div class="mapw">
+      <canvas id="map" tabindex="0" role="img" aria-label="Carte de France des stations-service, colorées selon le prix. Utilisez les flèches pour déplacer, plus et moins pour zoomer, ou la liste des stations les moins chères à côté."></canvas>
+      <div class="mbar"><div class="seg" id="mcarb" role="group" aria-label="Carburant affiché"></div><label class="sw" style="background:var(--card);border-radius:999px;padding:0 14px;box-shadow:0 0 0 1px var(--line)"><input type="checkbox" id="mnoauto"> Sans autoroute</label></div>
+      <div class="mtools"><button type="button" id="zin" aria-label="Zoomer">+</button><button type="button" id="zout" aria-label="Dézoomer">−</button><button type="button" id="zreset" aria-label="Revenir à la France entière" style="font-size:15px">FR</button></div>
+      <div class="legend" id="legend"></div>
+      <div class="mload" id="mload">Chargement des stations…</div>
+    </div>
+    <div class="mside">
+      <aside class="panel" id="mfiche" aria-live="polite"><h2>Cliquez sur une station</h2><p class="muted small" style="margin:8px 0 0">Ses prix, la date de chaque relevé, les ruptures et le type de route s'affichent ici.</p></aside>
+      <div class="panel"><h2 style="font-size:20px">Les moins chères dans la vue</h2><p class="small muted" style="margin:4px 0 0">Prix de moins de 7 jours uniquement.</p><ul class="top10" id="top10"></ul></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ FLOTTE ============ -->
+<style>
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:18px}
+@media(max-width:900px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpi{background:var(--card);border-radius:24px;padding:18px 20px}
+.kpi b{display:block;font-family:var(--num);font-size:clamp(30px,3.4vw,40px);line-height:1.1}
+.kpi.dark{background:var(--side);color:#f1f0ec}.kpi.dark .muted{color:#c9cbc6}
+.fgrid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:18px;align-items:start}
+@media(max-width:1100px){.fgrid{grid-template-columns:minmax(0,1fr)}}
+.hd{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+#chart{width:100%;height:300px;display:block}
+.bars{display:grid;gap:10px}
+.bar{display:grid;grid-template-columns:150px minmax(0,1fr) 70px;gap:12px;align-items:center;font-size:15px}
+.bar .t{height:30px;background:var(--soft);border-radius:999px;overflow:hidden}.bar .t i{display:block;height:100%;background:var(--line);border-radius:999px}
+.bar.best .t i{background:var(--accfill)}.bar.best{font-weight:700}
+@media(max-width:560px){.bar{grid-template-columns:96px minmax(0,1fr) 56px}}
+.sim{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.sim .inp{min-height:48px}
+.res{background:var(--side);color:#f1f0ec;border-radius:24px;padding:18px 20px;margin-top:14px}
+.res b{font-family:var(--num);font-size:40px;display:block;line-height:1.05}
+.alert{background:var(--soft);border-radius:20px;padding:14px 16px;margin-top:10px}
+.alert .st{font-size:14px;font-weight:700}
+.alert.ok{box-shadow:inset 0 0 0 2px var(--route)}.alert.no{opacity:.65}
+.fc{display:flex;gap:16px;align-items:baseline;flex-wrap:wrap}.fc b{font-family:var(--num);font-size:40px}
+</style>
+<section class="v" id="v-flotte" aria-labelledby="h-fl">
+  <div class="top">
+    <div><h1 id="h-fl">Le gazole a pris 5,6 c€/L en janvier dans le Var</h1><p class="muted" style="margin:8px 0 0">Cockpit de Sarah, gestionnaire de flotte. Prix moyens de toutes les stations du département, relevés de janvier 2026.</p></div>
+    <span class="stamp">Var (83) · janvier 2026</span>
+  </div>
+  <div class="kpis" id="kpis"></div>
+  <div class="fgrid">
+    <div style="display:grid;gap:18px">
+      <div class="panel">
+        <div class="hd"><h2>Prix moyen jour par jour</h2><div class="seg" id="fcarb" role="group" aria-label="Carburant du graphique"></div></div>
+        <svg id="chart" role="img" aria-label="Évolution du prix moyen en janvier 2026 dans le Var"></svg>
+        <p class="small muted" id="chartnote" style="margin:6px 0 0"></p>
+      </div>
+      <div class="panel">
+        <div class="hd"><h2>Comparer les départements</h2><span class="small muted" id="depnote"></span></div>
+        <div class="bars" id="bars"></div>
+      </div>
+      <div class="panel">
+        <h2>Prévision à 7 jours</h2>
+        <div class="fc" style="margin-top:10px"><b class="num" id="fcv"></b><span class="muted" id="fcr"></span></div>
+        <p class="small" style="margin:10px 0 0">Le modèle Ridge se trompe en moyenne de <b class="num">0,0543 €/L</b>, contre <b class="num">0,0488 €/L</b> pour la référence naïve (« demain = aujourd'hui »). Tant qu'il ne fait pas mieux, CarbuSmart affiche la référence naïve et sa marge d'erreur, pas une promesse.</p>
+      </div>
+    </div>
+    <div style="display:grid;gap:18px">
+      <div class="panel">
+        <h2>Simulateur d'économies</h2>
+        <p class="small muted" style="margin:6px 0 12px">Faire le plein hors autoroute plutôt que sur les aires.</p>
+        <form class="sim" id="sim">
+          <div class="field"><label for="s-veh">Véhicules</label><input class="inp num" id="s-veh" type="number" min="1" value="50"></div>
+          <div class="field"><label for="s-l">Litres par an</label><input class="inp num" id="s-l" type="number" min="0" step="1000" value="90000"></div>
+          <div class="field"><label for="s-a">Part autoroute actuelle (%)</label><input class="inp num" id="s-a" type="number" min="0" max="100" value="31"></div>
+          <div class="field"><label for="s-o">Objectif (%)</label><input class="inp num" id="s-o" type="number" min="0" max="100" value="5"></div>
+          <div class="field" style="grid-column:1/-1"><label for="s-e">Écart autoroute / route (€/L)</label><input class="inp num" id="s-e" type="number" min="0" step="0.001" value="0.190"></div>
+        </form>
+        <div class="res" aria-live="polite"><span class="small">Économie estimée</span><b id="s-res"></b><span class="small" id="s-det"></span></div>
+        <p class="small muted" style="margin:10px 0 0">Écart mesuré dans le Var en janvier : gazole 1,829 €/L sur autoroute contre 1,639 €/L sur route. Estimation, pas une garantie.</p>
+      </div>
+      <div class="panel">
+        <h2>Alertes à valider</h2>
+        <p class="small muted" style="margin:6px 0 0">Brouillons préparés par l'agent d'analyse. Rien ne part sans votre validation.</p>
+        <div id="alerts"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ PRO ============ -->
+<style>
+.pgrid2{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:18px;align-items:start}
+@media(max-width:1000px){.pgrid2{grid-template-columns:minmax(0,1fr)}}
+.cl{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.cl button{all:unset;box-sizing:border-box;width:100%;background:var(--soft);border-radius:20px;padding:14px 16px;cursor:pointer;display:block;min-height:64px}
+.cl button[aria-pressed=true]{background:var(--side);color:#f1f0ec}
+.cl button:focus-visible{outline:3px solid var(--focus);box-shadow:0 0 0 6px var(--ink)}
+textarea.inp{min-height:210px;line-height:1.5;resize:vertical}
+.log{font-size:15px;color:var(--ink2);margin-top:10px}
+</style>
+<section class="v" id="v-pro" aria-labelledby="h-pro">
+  <div class="top">
+    <div><h1 id="h-pro">Préparer une recommandation client</h1><p class="muted" style="margin:8px 0 0">Espace professionnel Routalis d'Adam, chargé de clientèle. Chaque client ne voit que ses propres données.</p></div>
+    <span class="stamp">Clients d'exemple</span>
+  </div>
+  <div class="pgrid2">
+    <div class="panel"><h2>Entreprises suivies</h2><p class="small muted" style="margin:6px 0 12px">Entreprises fictives pour la démonstration.</p><ul class="cl" id="clients"></ul></div>
+    <div class="panel">
+      <h2 id="c-name"></h2><p class="muted small" id="c-meta" style="margin:6px 0 14px"></p>
+      <div class="kpis" id="c-kpis" style="grid-template-columns:repeat(3,minmax(0,1fr))"></div>
+      <div class="field"><label for="reco">Brouillon de recommandation (modifiable)</label><textarea class="inp" id="reco"></textarea></div>
+      <div class="acts"><button class="btn p" id="r-ok" type="button">Valider la recommandation</button><button class="btn s" id="r-no" type="button">Rejeter</button></div>
+      <p class="log" id="r-log" aria-live="polite"></p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ ASSISTANT ============ -->
+<style>
+.chat{background:var(--card);border-radius:32px;padding:20px;display:flex;flex-direction:column;gap:12px;min-height:520px;max-width:860px}
+.ch-h{display:inline-flex;align-items:center;gap:8px;background:var(--acc);color:var(--onacc);border-radius:999px;padding:6px 16px;font-weight:700;align-self:center}
+.msgs{display:flex;flex-direction:column;gap:10px;flex:1;overflow:auto;max-height:58vh;padding:4px}
+.m{max-width:85%;border-radius:22px;padding:12px 16px}
+.m.u{align-self:flex-end;background:var(--soft)}
+.m.a{align-self:flex-start;background:var(--card);box-shadow:0 0 0 1px var(--line)}
+.m .who{font-size:13px;color:var(--ink2);display:block;margin-bottom:4px;font-weight:700}
+.m .src{display:block;font-size:13px;color:var(--ink2);margin-top:6px}
+.m ol,.m ul{margin:6px 0 0;padding-left:20px}
+.sugg{display:flex;flex-wrap:wrap;gap:8px}
+.sugg button{border:0;background:var(--soft);border-radius:999px;padding:8px 14px;min-height:44px;cursor:pointer;font-weight:600}
+.ask{display:flex;gap:8px;background:var(--soft);border-radius:999px;padding:6px}
+.ask input{flex:1;border:0;background:transparent;padding:10px 14px;font-size:17px;min-height:44px}
+.ask input:focus-visible{outline:none;box-shadow:none}
+.ask:focus-within{outline:3px solid var(--focus);outline-offset:2px}
+</style>
+<section class="v" id="v-assistant" aria-labelledby="h-as">
+  <div class="top">
+    <div><h1 id="h-as">Posez votre question sur les prix</h1><p class="muted" style="margin:8px 0 0">L'agent superviseur oriente la demande vers l'agent de recherche, d'analyse ou d'accompagnement.</p></div>
+    <span class="stamp">Prototype : réponses calculées sur les données, sans modèle de langage</span>
+  </div>
+  <div class="chat">
+    <span class="ch-h">Assistant CarbuSmart</span>
+    <div class="msgs" id="msgs" aria-live="polite"></div>
+    <div class="sugg" id="sugg"></div>
+    <form class="ask" id="askf"><label for="q" class="sr">Votre question</label><input id="q" placeholder="Ex. : SP98 le moins cher près de Toulon" autocomplete="off"><button class="btn p" type="submit">Envoyer</button></form>
+  </div>
+</section>
+
+<footer class="small muted" style="margin-top:40px">CarbuSmart, prototype du projet DATACarbu pour Routalis. Prix : open data prix-carburants (data.economie.gouv.fr), extrait de janvier 2026. Prévisions et économies : estimations.</footer>
+</main>
+</div>
+
+<script>
+{
+const D={"stations":[{"id":13600013,"km":19.8,"fd":null,"ff":null,"adresse":"A50 - Aire De La Baie De La Ciotat (Ex Plaines Baronnes) Sens Toulon -Marseille","cp":"13600","ville":"La Ciotat","type":"Autoroute","lat":43.194,"lon":5.671,"a24":"Oui","fermee":null,"prix":{"SP98":{"p":1.929,"d":"2026-01-27 10:34"},"E10":{"p":1.805,"d":"2026-01-27 10:34"},"Gazole":{"p":1.804,"d":"2026-01-27 10:34"},"GPLc":{"p":1.07,"d":"2026-01-27 10:34"}},"ruptures":[],"services":["Automate CB 24/24","Bornes électriques","Boutique alimentaire","Boutique non alimentaire","Carburant additivé","Douches","Espace bébé","Piste poids lourds","Restauration sur place","Restauration à emporter","Station de gonflage","Toilettes publiques","Vente d'additifs carburants","Wifi"],"h":[["Ouvert 24h/24","00:00","23:59",null,null],["Ouvert 24h/24","00:00","23:59",null,null],["Ouvert 24h/24","00:00","23:59",null,null],["Ouvert 24h/24","00:00","23:59",null,null],["Ouvert 24h/24","00:00","23:59",null,null],["Ouvert 24h/24","00:00","23:59",null,null],["Ouvert 24h/24","00:00","23:59",null,null]]},{"id":13600022,"km":20.0,"fd":null,"ff":null,"adresse":"A50 - Aire Des Freres Lumiere (Ex Liouquet) - Sens Marseille Toulon","cp":"13600","ville":"La Ciotat","type":"Autoroute","lat":43.192,"lon":5.666,"a24":"Oui","fermee":null,"prix":{"Gazole":{"p":1.804,"d":"2026-01-27 10:36"},"E10":{"p":1.805,"d":"2026-01-27 10:36"},"GPLc":{"p":1.07,"d":"2026-01-27 10:36"},"SP98":{"p":1.929,"d":"2026-01-27 10:36"}},"ruptures":[],"services":["Aire de camping-cars","Automate CB 24/24","Bornes électriques","Boutique alimentaire","Boutique non alimentaire","Carburant additivé","DAB (Distributeur automatique de billets)","Douches","Espace bébé","GNV","Piste poids lourds","Restauration sur place","Restauration à emporter","Station de gonflage","Toilettes publiques","Vente d'additifs carburants","Wifi"],"h":[["Ouvert 24h/24","00:00","23:59",null,null],["Ouvert 24h/24","00:00","23:59",null,null],["Ouvert 24h/24","00:00","23:59",null,null],["Ouvert 24h/24","00:00","23:59",null,null],["Ouvert 24h/24","00:00","23:59",null,null],["Ouvert 24h/24","00:00","23:59",null,null],["Ouvert 24h/24","00:00","23:59",null,null]]},{"id":83000006,"km":8.6,"fd":null,"ff":null,"adresse":"283 Rue Henri Sainte-Claire Deville","cp":"83100","ville":"Toulon","type":"Route","lat":43.12753,"lon":5.97764,"a24":"Non","fermee":null,"prix":{"SP95":{"p":1.73,"d":"2026-01-24 10:04"},"SP98":{"p":1.798,"d":"2026-01-24 10:04"},"Gazole":{"p":1.657,"d":"2026-01-29 08:59"},"E10":{"p":1.674,"d":"2026-01-29 08:59"}},"ruptures":["E85","GPLc"],"services":["DAB (Distributeur automatique de billets)","Piste poids lourds","Station de gonflage","Vente de gaz domestique (Butane, Propane)"],"h":[["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null]]},{"id":83000010,"km":5.4,"fd":null,"ff":null,"adresse":"160 Boulevard G.Clemenceau","cp":"83000","ville":"Toulon","type":"Route","lat":43.124,"lon":5.937,"a24":"Non","fermee":null,"prix":{"GPLc":{"p":0.889,"d":"2026-01-31 00:01"},"E10":{"p":1.763,"d":"2026-01-31 00:01"},"Gazole":{"p":1.744,"d":"2026-01-31 00:01"},"E85":{"p":0.789,"d":"2026-01-31 00:01"},"SP98":{"p":1.873,"d":"2026-01-31 00:01"}},"ruptures":["SP95"],"services":["Boutique alimentaire","Boutique non alimentaire","Carburant additivé","Lavage automatique","Lavage manuel","Piste poids lourds","Restauration à emporter","Station de gonflage","Toilettes publiques"],"h":[["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null]]},{"id":83000011,"km":4.7,"fd":null,"ff":null,"adresse":"Av Infanterie De Marine","cp":"83000","ville":"Toulon","type":"Route","lat":43.11313,"lon":5.93462,"a24":"Non","fermee":null,"prix":{"E10":{"p":1.669,"d":"2026-01-31 00:01"},"Gazole":{"p":1.654,"d":"2026-01-31 00:01"},"SP98":{"p":1.788,"d":"2026-01-31 00:01"}},"ruptures":["E85","GPLc","SP95"],"services":["Boutique alimentaire","Carburant additivé","DAB (Distributeur automatique de billets)","Lavage automatique","Services réparation / entretien","Station de gonflage","Vente de gaz domestique (Butane, Propane)"],"h":[["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null]]},{"id":83000012,"km":5.4,"fd":"2026-04-07 00:00","ff":"2026-04-08 12:26","adresse":"322 Av.Le Bellegou Rode","cp":"83000","ville":"Toulon","type":"Route","lat":43.11771,"lon":5.94101,"a24":"Non","fermee":"Temporaire","prix":{"GPLc":{"p":0.889,"d":"2026-01-31 00:01"},"E85":{"p":0.779,"d":"2026-01-31 00:01"},"Gazole":{"p":1.654,"d":"2026-01-31 00:01"},"SP98":{"p":1.788,"d":"2026-01-31 00:01"},"E10":{"p":1.669,"d":"2026-01-31 00:01"}},"ruptures":[],"services":["Boutique alimentaire","Carburant additivé","DAB (Distributeur automatique de billets)","Lavage automatique","Lavage manuel","Restauration à emporter","Services réparation / entretien","Station de gonflage","Toilettes publiques","Vente de gaz domestique (Butane, Propane)"],"h":[["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null]]},{"id":83100005,"km":8.4,"fd":null,"ff":null,"adresse":"2338 Avenue Joseph Gasquet","cp":"83100","ville":"Toulon","type":"Route","lat":43.11874,"lon":5.9794,"a24":"Non","fermee":null,"prix":{"Gazole":{"p":1.749,"d":"2026-01-31 05:30"},"SP98":{"p":1.869,"d":"2026-01-31 05:30"},"E10":{"p":1.769,"d":"2026-01-31 05:30"}},"ruptures":["E85","GPLc","SP95"],"services":["Boutique alimentaire","Carburant additivé","Lavage automatique","Station de gonflage","Toilettes publiques","Vente de fioul domestique","Vente de gaz domestique (Butane, Propane)"],"h":[["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null]]},{"id":83100006,"km":4.5,"fd":null,"ff":null,"adresse":"508 Avenue Foch","cp":"83200","ville":"Toulon","type":"Route","lat":43.128,"lon":5.919,"a24":"Oui","fermee":null,"prix":{"Gazole":{"p":1.743,"d":"2026-01-31 00:01"},"E85":{"p":0.789,"d":"2026-01-31 00:01"},"SP98":{"p":1.874,"d":"2026-01-31 00:01"},"E10":{"p":1.764,"d":"2026-01-31 00:01"}},"ruptures":[],"services":["Automate CB 24/24","Boutique alimentaire","Boutique non alimentaire","Carburant additivé","DAB (Distributeur automatique de billets)","Station de gonflage","Toilettes publiques","Vente d'additifs carburants","Vente de gaz domestique (Butane, Propane)","Wifi"],"h":[["Ouvert","06:00","21:30",null,null],["Ouvert","06:00","21:30",null,null],["Ouvert","06:00","21:30",null,null],["Ouvert","06:00","21:00",null,null],["Ouvert","06:00","21:00",null,null],["Ouvert","07:00","21:00",null,null],["Ouvert","07:00","21:30",null,null]]},{"id":83110002,"km":7.6,"fd":null,"ff":null,"adresse":"255 Rte De Bandol, Rn559","cp":"83110","ville":"Sanary-Sur-Mer","type":"Route","lat":43.12409,"lon":5.79049,"a24":"Oui","fermee":null,"prix":{"E85":{"p":0.779,"d":"2026-01-31 00:01"},"Gazole":{"p":1.635,"d":"2026-01-31 00:01"},"SP98":{"p":1.772,"d":"2026-01-31 00:01"},"E10":{"p":1.659,"d":"2026-01-31 00:01"}},"ruptures":["GPLc","SP95"],"services":["Automate CB 24/24","Boutique alimentaire","Boutique non alimentaire","Lavage manuel","Vente d'additifs carburants","Vente de gaz domestique (Butane, Propane)"],"h":[["Ouvert","06:00","21:30",null,null],["Ouvert","06:00","21:30",null,null],["Ouvert","06:00","21:30",null,null],["Ouvert","06:00","21:30",null,null],["Ouvert","06:00","21:30",null,null],["Ouvert","06:30","21:30",null,null],["Ouvert","06:30","21:30",null,null]]},{"id":83130004,"km":11.3,"fd":null,"ff":null,"adresse":"119 Rue Pierre Revelli","cp":"83130","ville":"La Garde","type":"Route","lat":43.12995,"lon":6.01242,"a24":"Non","fermee":null,"prix":{"E85":{"p":0.729,"d":"2026-01-19 15:12"},"E10":{"p":1.699,"d":"2026-01-23 11:49"},"Gazole":{"p":1.661,"d":"2026-01-23 11:49"},"SP95":{"p":1.759,"d":"2026-01-23 11:49"}},"ruptures":["GPLc","SP98"],"services":["DAB (Distributeur automatique de billets)"],"h":[["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null]]},{"id":83130005,"km":10.8,"fd":null,"ff":null,"adresse":"46 Place Claude Chiappe","cp":"83130","ville":"La Garde","type":"Route","lat":43.12488,"lon":6.00718,"a24":"Non","fermee":null,"prix":{"Gazole":{"p":1.661,"d":"2026-01-23 11:51"},"SP98":{"p":1.799,"d":"2026-01-23 11:51"},"SP95":{"p":1.759,"d":"2026-01-23 11:51"}},"ruptures":["E10","E85","GPLc"],"services":["DAB (Distributeur automatique de billets)","Vente de gaz domestique (Butane, Propane)"],"h":[["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null]]},{"id":83130007,"km":9.2,"fd":null,"ff":null,"adresse":"683 Av Marechal De Lattre Tassigny","cp":"83130","ville":"La Garde","type":"Route","lat":43.11368,"lon":5.9903,"a24":"Oui","fermee":null,"prix":{"SP98":{"p":1.759,"d":"2026-01-06 05:59"}},"ruptures":["E85","GPLc","SP95"],"services":["Automate CB 24/24","Boutique alimentaire","Lavage automatique","Lavage manuel","Relais colis","Restauration à emporter","Station de gonflage","Vente de pétrole lampant"],"h":[["Ouvert","08:00","20:00",null,null],["Ouvert","08:00","20:00",null,null],["Ouvert","08:00","20:00",null,null],["Ouvert","08:00","20:00",null,null],["Ouvert","08:00","20:00",null,null],["Ouvert","08:00","20:00",null,null],["Ouvert","09:00","13:00",null,null]]},{"id":83130008,"km":13.7,"fd":null,"ff":null,"adresse":"Aire Des Amandiers Chaberte, Autoroute A57","cp":"83130","ville":"La Garde","type":"Autoroute","lat":43.14992,"lon":6.03399,"a24":"Non","fermee":null,"prix":{"E10":{"p":1.869,"d":"2026-01-31 06:00"},"GPLc":{"p":1.099,"d":"2026-01-31 06:00"},"E85":{"p":0.999,"d":"2026-01-31 06:00"},"Gazole":{"p":1.869,"d":"2026-01-31 06:00"},"SP98":{"p":1.969,"d":"2026-01-31 06:00"}},"ruptures":[],"services":["Boutique alimentaire","Boutique non alimentaire","Carburant additivé","Douches","Espace bébé","Station de gonflage","Toilettes publiques"],"h":[["Ouvert 24h/24","00:00","23:59",null,null],["Ouvert 24h/24","00:00","23:59",null,null],["Ouvert 24h/24","00:00","23:59",null,null],["Ouvert 24h/24","00:00","23:59",null,null],["Ouvert 24h/24","00:00","23:59",null,null],["Ouvert 24h/24","00:00","23:59",null,null],["Ouvert 24h/24","00:00","23:59",null,null]]},{"id":83140001,"km":4.9,"fd":null,"ff":null,"adresse":"Avenue De La Mer","cp":"83140","ville":"Six-Fours-Les-Plages","type":"Route","lat":43.10372,"lon":5.81857,"a24":"Oui","fermee":null,"prix":{"E85":{"p":0.728,"d":"2026-01-27 11:41"},"SP95":{"p":1.732,"d":"2026-01-30 09:34"},"E10":{"p":1.652,"d":"2026-01-30 09:34"},"Gazole":{"p":1.616,"d":"2026-01-30 09:34"},"SP98":{"p":1.759,"d":"2026-01-30 09:34"}},"ruptures":["GPLc"],"services":["Automate CB 24/24","Bornes électriques","DAB (Distributeur automatique de billets)","Lavage automatique","Laverie","Location de véhicule","Restauration à emporter","Station de gonflage","Toilettes publiques","Vente de gaz domestique (Butane, Propane)"],"h":[["Ouvert 24h/24","00:00","23:59",null,null],["Ouvert 24h/24","00:00","23:59",null,null],["Ouvert 24h/24","00:00","23:59",null,null],["Ouvert 24h/24","00:00","23:59",null,null],["Ouvert 24h/24","00:00","23:59",null,null],["Ouvert 24h/24","00:00","23:59",null,null],["Ouvert 24h/24","00:00","23:59",null,null]]},{"id":83140006,"km":4.3,"fd":null,"ff":null,"adresse":"60 Traverse Font De Fillol","cp":"83140","ville":"Six-Fours-Les-Plages","type":"Route","lat":43.098,"lon":5.826,"a24":"Oui","fermee":null,"prix":{"Gazole":{"p":1.629,"d":"2026-01-23 08:38"},"SP95":{"p":1.735,"d":"2026-01-23 08:38"},"E10":{"p":1.665,"d":"2026-01-23 08:38"},"SP98":{"p":1.759,"d":"2026-01-23 08:38"}},"ruptures":["E85","GPLc"],"services":["Automate CB 24/24","Bornes électriques","DAB (Distributeur automatique de billets)","Laverie","Station de gonflage","Toilettes publiques","Vente de gaz domestique (Butane, Propane)"],"h":[["Ouvert","08:45","13:00",null,null],["Ouvert","08:45","13:00",null,null],["Ouvert","08:45","13:00",null,null],["Ouvert","08:45","13:00",null,null],["Ouvert","08:45","13:00",null,null],["Ouvert","08:45","13:00",null,null],["Fermé",null,null,null,null]]},{"id":83140007,"km":2.5,"fd":null,"ff":null,"adresse":"Rd 16 - 333 Route Des Sablettes","cp":"83140","ville":"Six-Fours-Les-Plages","type":"Route","lat":43.089,"lon":5.852,"a24":"Non","fermee":null,"prix":{"SP98":{"p":1.865,"d":"2026-01-31 00:01"},"E85":{"p":0.789,"d":"2026-01-31 00:01"},"Gazole":{"p":1.739,"d":"2026-01-31 00:01"},"E10":{"p":1.755,"d":"2026-01-31 00:01"}},"ruptures":[],"services":["Boutique alimentaire","Carburant additivé","Lavage automatique","Station de gonflage","Vente de gaz domestique (Butane, Propane)","Wifi"],"h":[["Ouvert","06:00","21:30",null,null],["Ouvert","06:00","21:30",null,null],["Ouvert","06:00","21:30",null,null],["Ouvert","06:00","21:30",null,null],["Ouvert","06:00","21:30",null,null],["Ouvert","07:00","21:30",null,null],["Ouvert","07:00","21:30",null,null]]},{"id":83140008,"km":5.4,"fd":null,"ff":null,"adresse":"206 Plage De Bonnegrace - Rd559","cp":"83140","ville":"Six-Fours-Les-Plages","type":"Route","lat":43.11,"lon":5.813,"a24":"Non","fermee":null,"prix":{"E10":{"p":1.664,"d":"2026-01-31 00:01"},"SP98":{"p":1.77,"d":"2026-01-31 00:01"},"Gazole":{"p":1.645,"d":"2026-01-31 00:01"},"E85":{"p":0.779,"d":"2026-01-31 00:01"}},"ruptures":[],"services":["Boutique alimentaire","Boutique non alimentaire","Carburant additivé","Lavage automatique","Station de gonflage","Vente d'additifs carburants","Vente de gaz domestique (Butane, Propane)"],"h":[["Ouvert","06:00","21:00",null,null],["Ouvert","06:00","21:00",null,null],["Ouvert","06:00","21:00",null,null],["Ouvert","06:00","21:00",null,null],["Ouvert","06:00","21:00",null,null],["Ouvert","07:00","21:00",null,null],["Ouvert","07:00","21:00",null,null]]},{"id":83140009,"km":3.0,"fd":null,"ff":null,"adresse":"Traverse De Bayle","cp":"83140","ville":"Six-Fours-Les-Plages","type":"Route","lat":43.092,"lon":5.844,"a24":"Oui","fermee":null,"prix":{"E85":{"p":0.728,"d":"2026-01-24 08:37"},"SP98":{"p":1.759,"d":"2026-01-24 08:37"},"E10":{"p":1.665,"d":"2026-01-24 13:05"},"Gazole":{"p":1.629,"d":"2026-01-24 13:05"}},"ruptures":["GPLc","SP95"],"services":["Automate CB 24/24","Vente de gaz domestique (Butane, Propane)"],"h":[["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null]]},{"id":83150002,"km":10.7,"fd":null,"ff":null,"adresse":"6 Route Du Beausset","cp":"83150","ville":"Bandol","type":"Route","lat":43.14936,"lon":5.76446,"a24":"Non","fermee":null,"prix":{"SP98":{"p":1.779,"d":"2026-01-30 09:03"},"E10":{"p":1.669,"d":"2026-01-30 09:03"},"Gazole":{"p":1.649,"d":"2026-01-30 09:03"}},"ruptures":["E85","GPLc","SP95"],"services":["Boutique alimentaire","Boutique non alimentaire","DAB (Distributeur automatique de billets)","Station de gonflage","Vente de gaz domestique (Butane, Propane)"],"h":[["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null]]},{"id":83160001,"km":11.8,"fd":null,"ff":null,"adresse":"Route De L'Universite","cp":"83160","ville":"La Valette-Du-Var","type":"Route","lat":43.13957,"lon":6.01439,"a24":"Oui","fermee":null,"prix":{"SP98":{"p":1.8,"d":"2026-01-31 14:59"},"Gazole":{"p":1.658,"d":"2026-01-31 14:59"},"E10":{"p":1.674,"d":"2026-01-31 14:59"},"SP95":{"p":1.731,"d":"2026-01-31 14:59"}},"ruptures":["GPLc"],"services":["Automate CB 24/24","Boutique alimentaire","DAB (Distributeur automatique de billets)","Location de véhicule","Relais colis","Station de gonflage","Vente de gaz domestique (Butane, Propane)"],"h":[["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null]]},{"id":83160003,"km":11.7,"fd":null,"ff":null,"adresse":"Av.De L'Universite","cp":"83160","ville":"La Valette-Du-Var","type":"Route","lat":43.13759,"lon":6.01337,"a24":"Oui","fermee":null,"prix":{"SP98":{"p":1.786,"d":"2026-01-31 07:04"},"E10":{"p":1.675,"d":"2026-01-31 07:04"},"Gazole":{"p":1.659,"d":"2026-01-31 07:04"}},"ruptures":["E85","GPLc","SP95"],"services":["Automate CB 24/24","Boutique alimentaire","Boutique non alimentaire","Carburant additivé","Lavage automatique","Piste poids lourds","Station de gonflage","Vente d'additifs carburants","Vente de gaz domestique (Butane, Propane)"],"h":[["Ouvert","06:00","19:30",null,null],["Ouvert","06:00","19:30",null,null],["Ouvert","06:00","19:30",null,null],["Ouvert","06:00","19:30",null,null],["Ouvert","06:00","19:30",null,null],["Ouvert","06:00","19:30",null,null],["Ouvert","08:00","18:00",null,null]]},{"id":83160004,"km":11.7,"fd":null,"ff":null,"adresse":"Autoroute A 57","cp":"83160","ville":"La Valette-Du-Var","type":"Autoroute","lat":43.143,"lon":6.011,"a24":"Non","fermee":null,"prix":{"SP98":{"p":1.861,"d":"2026-01-29 06:51"},"E10":{"p":1.771,"d":"2026-01-29 06:51"},"Gazole":{"p":1.759,"d":"2026-01-29 06:51"},"GPLc":{"p":1.099,"d":"2026-01-29 06:51"}},"ruptures":["SP95"],"services":["Bar","Boutique alimentaire","Boutique non alimentaire","Carburant additivé","Douches","Espace bébé","Piste poids lourds","Restauration sur place","Restauration à emporter","Station de gonflage","Toilettes publiques","Vente de gaz domestique (Butane, Propane)"],"h":[["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null]]},{"id":83170011,"km":37.1,"fd":null,"ff":null,"adresse":"Autoroute A8","cp":"83170","ville":"Brignoles","type":"Autoroute","lat":43.42374,"lon":5.99295,"a24":"Non","fermee":null,"prix":{"SP98":{"p":2.049,"d":"2026-01-31 00:01"},"Gazole":{"p":1.949,"d":"2026-01-31 00:01"},"E10":{"p":1.949,"d":"2026-01-31 00:01"},"GPLc":{"p":1.099,"d":"2026-01-31 00:01"}},"ruptures":["E85","SP95"],"services":["Boutique alimentaire","Boutique non alimentaire","Carburant additivé","Douches","Espace bébé","Piste poids lourds","Restauration sur place","Restauration à emporter","Station de gonflage","Toilettes publiques","Wifi"],"h":[["Fermé",null,null,null,null],["Fermé",null,null,null,null],["Fermé",null,null,null,null],["Fermé",null,null,null,null],["Fermé",null,null,null,null],["Fermé",null,null,null,null],["Fermé",null,null,null,null]]},{"id":83170012,"km":36.7,"fd":null,"ff":null,"adresse":"Autoroute A8 - Aire De Cambarette Sud - Terrasses De Provence Centre","cp":"83170","ville":"Brignoles","type":"Autoroute","lat":43.42412,"lon":5.96988,"a24":"Non","fermee":null,"prix":{"SP98":{"p":1.99,"d":"2026-01-31 09:00"},"E10":{"p":1.899,"d":"2026-01-31 09:00"},"E85":{"p":0.999,"d":"2026-01-31 09:00"},"Gazole":{"p":1.879,"d":"2026-01-31 09:00"}},"ruptures":["GPLc","SP95"],"services":["Aire de camping-cars","Bar","Boutique alimentaire","Boutique non alimentaire","Carburant additivé","DAB (Distributeur automatique de billets)","Douches","Espace bébé","Piste poids lourds","Restauration sur place","Restauration à emporter","Station de gonflage","Toilettes publiques"],"h":[["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null]]},{"id":83190001,"km":2.7,"fd":null,"ff":null,"adresse":"55 Chemin De La Bouyère","cp":"83190","ville":"Ollioules","type":"Route","lat":43.12487,"lon":5.87574,"a24":"Non","fermee":null,"prix":{"E85":{"p":0.728,"d":"2026-01-30 08:19"},"Gazole":{"p":1.643,"d":"2026-01-30 08:19"},"SP95":{"p":1.732,"d":"2026-01-30 08:19"},"SP98":{"p":1.804,"d":"2026-01-30 08:19"},"E10":{"p":1.659,"d":"2026-01-30 08:19"},"GPLc":{"p":0.836,"d":"2026-01-30 08:19"}},"ruptures":[],"services":["DAB (Distributeur automatique de billets)","Vente de gaz domestique (Butane, Propane)"],"h":[["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null]]},{"id":83190004,"km":4.5,"fd":null,"ff":null,"adresse":"427 Avenue De La Résistance","cp":"83190","ville":"Ollioules","type":"Route","lat":43.133,"lon":5.846,"a24":"Oui","fermee":null,"prix":{"Gazole":{"p":1.659,"d":"2026-01-22 20:13"},"SP95":{"p":1.719,"d":"2026-01-22 20:13"},"SP98":{"p":1.859,"d":"2026-01-22 20:13"}},"ruptures":["E10","E85","GPLc"],"services":["Automate CB 24/24","Boutique alimentaire","Carburant additivé","Lavage automatique","Piste poids lourds","Station de gonflage","Vente de gaz domestique (Butane, Propane)"],"h":[["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null]]},{"id":83190005,"km":5.2,"fd":null,"ff":null,"adresse":"Le Petit Plan","cp":"83190","ville":"Ollioules","type":"Route","lat":43.124,"lon":5.823,"a24":"Oui","fermee":null,"prix":{"E85":{"p":0.728,"d":"2026-01-17 11:26"},"E10":{"p":1.659,"d":"2026-01-17 11:26"},"SP98":{"p":1.764,"d":"2026-01-24 09:04"},"Gazole":{"p":1.616,"d":"2026-01-24 09:04"}},"ruptures":["GPLc","SP95"],"services":["Automate CB 24/24","Bornes électriques","Boutique alimentaire","DAB (Distributeur automatique de billets)","Laverie","Restauration à emporter","Station de gonflage","Vente d'additifs carburants","Vente de gaz domestique (Butane, Propane)"],"h":[["Ouvert","08:30","12:30",null,null],["Ouvert","08:30","12:30",null,null],["Ouvert","08:30","12:30",null,null],["Ouvert","08:30","12:30",null,null],["Ouvert","08:30","12:30",null,null],["Ouvert","08:30","12:30",null,null],["Fermé",null,null,null,null]]},{"id":83190006,"km":3.4,"fd":null,"ff":null,"adresse":"715 Rte De La Seyne","cp":"83190","ville":"Ollioules","type":"Route","lat":43.12237,"lon":5.84962,"a24":"Non","fermee":null,"prix":{"SP98":{"p":1.769,"d":"2026-01-31 00:01"},"Gazole":{"p":1.641,"d":"2026-01-31 00:01"},"E10":{"p":1.659,"d":"2026-01-31 00:01"}},"ruptures":[],"services":["Boutique alimentaire","Boutique non alimentaire","Carburant additivé","DAB (Distributeur automatique de billets)","Lavage automatique","Restauration à emporter","Station de gonflage"],"h":[["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null]]},{"id":83200002,"km":4.4,"fd":null,"ff":null,"adresse":"620 Rue David","cp":"83200","ville":"Toulon","type":"Route","lat":43.13945,"lon":5.88655,"a24":"Non","fermee":null,"prix":{"SP98":{"p":1.869,"d":"2026-01-31 20:45"},"E10":{"p":1.769,"d":"2026-01-31 20:45"},"Gazole":{"p":1.749,"d":"2026-01-31 20:45"}},"ruptures":["E85","GPLc","SP95"],"services":["Boutique alimentaire","Carburant additivé","Lavage manuel","Services réparation / entretien","Station de gonflage","Toilettes publiques","Vente de gaz domestique (Butane, Propane)"],"h":[["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null]]},{"id":83200004,"km":3.7,"fd":null,"ff":null,"adresse":"95 Boulevard Général Brosset","cp":"83200","ville":"Toulon","type":"Route","lat":43.12814,"lon":5.90563,"a24":"Non","fermee":null,"prix":{"Gazole":{"p":1.729,"d":"2026-01-20 08:43"},"SP95":{"p":1.799,"d":"2026-01-20 08:43"},"SP98":{"p":1.889,"d":"2026-01-20 08:43"}},"ruptures":["E10","E85","GPLc"],"services":["Boutique alimentaire","Boutique non alimentaire","Carburant additivé","DAB (Distributeur automatique de billets)","Lavage automatique","Restauration sur place","Restauration à emporter","Station de gonflage","Toilettes publiques","Vente de gaz domestique (Butane, Propane)"],"h":[["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null]]},{"id":83260005,"km":14.3,"fd":null,"ff":null,"adresse":"570 Chemin De Saint-Augustin","cp":"83260","ville":"La Crau","type":"Autoroute","lat":43.135,"lon":6.048,"a24":"Non","fermee":null,"prix":{"SP98":{"p":2.009,"d":"2026-01-31 22:05"},"E10":{"p":1.899,"d":"2026-01-31 22:05"},"Gazole":{"p":1.879,"d":"2026-01-31 22:05"},"GPLc":{"p":1.089,"d":"2026-01-31 22:05"}},"ruptures":[],"services":["Boutique alimentaire","Boutique non alimentaire","Carburant additivé","Douches","Espace bébé","GNV","Piste poids lourds","Station de gonflage","Toilettes publiques","Wifi"],"h":[["Ouvert 24h/24","00:00","00:00",null,null],["Ouvert 24h/24","00:00","00:00",null,null],["Ouvert 24h/24","00:00","00:00",null,null],["Ouvert 24h/24","00:00","00:00",null,null],["Ouvert 24h/24","00:00","00:00",null,null],["Ouvert 24h/24","00:00","00:00",null,null],["Ouvert 24h/24","00:00","00:00",null,null]]},{"id":83330007,"km":8.4,"fd":null,"ff":null,"adresse":"Rn8 Quartier La Reppe","cp":"83330","ville":"Évenos","type":"Route","lat":43.1676,"lon":5.82978,"a24":"Oui","fermee":null,"prix":{"Gazole":{"p":1.669,"d":"2026-01-28 13:23"},"E10":{"p":1.729,"d":"2026-01-28 13:23"},"SP98":{"p":1.869,"d":"2026-01-28 13:23"}},"ruptures":["E85","GPLc","SP95"],"services":["Automate CB 24/24","Carburant additivé","Piste poids lourds","Relais colis","Station de gonflage","Vente d'additifs carburants","Vente de gaz domestique (Butane, Propane)"],"h":[["Ouvert","07:00","19:00",null,null],["Ouvert","07:00","19:00",null,null],["Ouvert","07:00","19:00",null,null],["Ouvert","07:00","19:00",null,null],["Ouvert","07:00","19:00",null,null],["Ouvert","08:00","19:00",null,null],["Fermé",null,null,null,null]]},{"id":83500001,"km":2.2,"fd":null,"ff":null,"adresse":"780,Boulevard De L'Europe","cp":"83500","ville":"La Seyne-Sur-Mer","type":"Route","lat":43.113,"lon":5.858,"a24":"Oui","fermee":null,"prix":{"SP98":{"p":1.759,"d":"2026-01-20 09:15"},"E85":{"p":0.728,"d":"2026-01-27 10:44"},"Gazole":{"p":1.619,"d":"2026-01-27 10:44"},"GPLc":{"p":0.836,"d":"2026-01-29 09:13"},"E10":{"p":1.657,"d":"2026-01-29 09:13"}},"ruptures":["SP95"],"services":["Automate CB 24/24","Boutique alimentaire","Boutique non alimentaire","Carburant additivé","DAB (Distributeur automatique de billets)","Espace bébé","Relais colis","Restauration sur place","Station de gonflage","Toilettes publiques","Vente de gaz domestique (Butane, Propane)","Wifi"],"h":[["Ouvert","07:30","13:30",null,null],["Ouvert","07:30","13:30",null,null],["Ouvert","07:30","13:30",null,null],["Ouvert","07:30","13:30",null,null],["Ouvert","07:30","13:30",null,null],["Ouvert","07:30","13:30",null,null],["Fermé",null,null,null,null]]},{"id":83500004,"km":1.8,"fd":null,"ff":null,"adresse":"Quartier Lery","cp":"83500","ville":"La Seyne-Sur-Mer","type":"Route","lat":43.11,"lon":5.86,"a24":"Oui","fermee":null,"prix":{"E10":{"p":1.652,"d":"2026-01-29 07:46"},"SP98":{"p":1.759,"d":"2026-01-29 07:46"},"Gazole":{"p":1.616,"d":"2026-01-29 07:46"}},"ruptures":["E85","GPLc","SP95"],"services":["Automate CB 24/24","Bornes électriques","Boutique alimentaire","Boutique non alimentaire","Carburant additivé","DAB (Distributeur automatique de billets)","Espace bébé","Lavage automatique","Lavage manuel","Location de véhicule","Piste poids lourds","Restauration sur place","Restauration à emporter","Station de gonflage","Toilettes publiques","Vente d'additifs carburants","Vente de gaz domestique (Butane, Propane)"],"h":[["Ouvert 24h/24","00:00","23:59",null,null],["Ouvert 24h/24","00:00","23:59",null,null],["Ouvert 24h/24","00:00","23:59",null,null],["Ouvert 24h/24","00:00","23:59",null,null],["Ouvert 24h/24","00:00","23:59",null,null],["Ouvert 24h/24","00:00","23:59",null,null],["Ouvert 24h/24","00:00","23:59",null,null]]},{"id":83500005,"km":2.3,"fd":"2026-01-07 00:00","ff":"2026-02-10 10:21","adresse":"Chemin De L'Evescat Aux Sablettes","cp":"83500","ville":"La Seyne-Sur-Mer","type":"Route","lat":43.083,"lon":5.894,"a24":"Oui","fermee":"Temporaire","prix":{"SP98":{"p":1.722,"d":"2026-01-02 11:18"},"Gazole":{"p":1.566,"d":"2026-01-02 11:18"}},"ruptures":["GPLc","SP95"],"services":["Automate CB 24/24","Carburant additivé","DAB (Distributeur automatique de billets)","Vente de gaz domestique (Butane, Propane)"],"h":[["Ouvert","08:30","20:00",null,null],["Ouvert","08:30","20:00",null,null],["Ouvert","08:30","20:00",null,null],["Ouvert","08:30","20:00",null,null],["Ouvert","08:30","20:00",null,null],["Ouvert","08:30","20:00",null,null],["Ouvert","08:30","12:30",null,null]]},{"id":83500007,"km":1.7,"fd":"2026-11-06 00:00","ff":"2026-11-12 12:35","adresse":"Avenue Salvador Allende","cp":"83500","ville":"La Seyne-Sur-Mer","type":"Route","lat":43.08509,"lon":5.88123,"a24":"Non","fermee":"Temporaire","prix":{"E85":{"p":0.728,"d":"2026-01-30 07:02"},"E10":{"p":1.692,"d":"2026-01-30 08:19"},"SP98":{"p":1.785,"d":"2026-01-30 08:20"},"Gazole":{"p":1.653,"d":"2026-01-30 08:30"}},"ruptures":["GPLc","SP95"],"services":["DAB (Distributeur automatique de billets)"],"h":[["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null]]},{"id":83500008,"km":0.8,"fd":null,"ff":null,"adresse":"Rond-Point Du 8 Mai 1945","cp":"83500","ville":"La Seyne-Sur-Mer","type":"Route","lat":43.108,"lon":5.877,"a24":"Oui","fermee":null,"prix":{"E10":{"p":1.769,"d":"2026-01-14 11:14"},"E85":{"p":0.825,"d":"2026-01-19 05:49"},"SP98":{"p":1.855,"d":"2026-01-19 05:49"},"Gazole":{"p":1.739,"d":"2026-01-24 20:09"}},"ruptures":["GPLc","SP95"],"services":["Automate CB 24/24","Boutique alimentaire","Carburant additivé","DAB (Distributeur automatique de billets)","Relais colis","Station de gonflage","Toilettes publiques","Vente de gaz domestique (Butane, Propane)"],"h":[["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null],["Non renseigné",null,null,null,null]]},{"id":83500013,"km":1.2,"fd":null,"ff":null,"adresse":"278 Bd Marechal Juin","cp":"83500","ville":"La Seyne-Sur-Mer","type":"Route","lat":43.108,"lon":5.868,"a24":"Oui","fermee":null,"prix":{"SP95":{"p":1.635,"d":"2026-01-09 06:46"},"Gazole":{"p":1.649,"d":"2026-01-31 00:01"},"E10":{"p":1.664,"d":"2026-01-31 00:01"},"SP98":{"p":1.774,"d":"2026-01-31 00:01"},"E85":{"p":0.779,"d":"2026-01-31 00:01"}},"ruptures":["GPLc"],"services":["Automate CB 24/24","Bornes électriques","Boutique alimentaire","Boutique non alimentaire","Carburant additivé","Lavage automatique","Station de gonflage","Vente d'additifs carburants","Vente de gaz domestique (Butane, Propane)","Wifi"],"h":[["Ouvert","06:00","21:00",null,null],["Ouvert","06:00","21:00",null,null],["Ouvert","06:00","21:00",null,null],["Ouvert","06:00","21:00",null,null],["Ouvert","06:00","21:00",null,null],["Ouvert","07:00","21:00",null,null],["Ouvert","07:00","21:00",null,null]]}],"daily":{"Gazole":{"2026-01-01":1.645,"2026-01-02":1.625,"2026-01-03":1.63,"2026-01-04":1.649,"2026-01-05":1.64,"2026-01-06":1.643,"2026-01-07":1.643,"2026-01-08":1.656,"2026-01-09":1.634,"2026-01-10":1.649,"2026-01-11":1.682,"2026-01-12":1.635,"2026-01-13":1.636,"2026-01-14":1.645,"2026-01-15":1.651,"2026-01-16":1.654,"2026-01-17":1.668,"2026-01-18":1.671,"2026-01-19":1.672,"2026-01-20":1.671,"2026-01-21":1.676,"2026-01-22":1.681,"2026-01-23":1.669,"2026-01-24":1.68,"2026-01-25":1.689,"2026-01-26":1.672,"2026-01-27":1.68,"2026-01-28":1.677,"2026-01-29":1.679,"2026-01-30":1.681,"2026-01-31":1.701},"SP95":{"2026-01-01":1.719,"2026-01-02":1.696,"2026-01-03":1.712,"2026-01-04":1.72,"2026-01-05":1.685,"2026-01-06":1.693,"2026-01-07":1.719,"2026-01-08":1.713,"2026-01-09":1.694,"2026-01-10":1.721,"2026-01-11":1.708,"2026-01-12":1.707,"2026-01-13":1.715,"2026-01-14":1.724,"2026-01-15":1.722,"2026-01-16":1.746,"2026-01-17":1.739,"2026-01-18":1.715,"2026-01-19":1.734,"2026-01-20":1.723,"2026-01-21":1.726,"2026-01-22":1.719,"2026-01-23":1.735,"2026-01-24":1.742,"2026-01-25":1.719,"2026-01-26":1.727,"2026-01-27":1.728,"2026-01-28":1.726,"2026-01-29":1.728,"2026-01-30":1.738,"2026-01-31":1.729},"SP98":{"2026-01-01":1.8,"2026-01-02":1.773,"2026-01-03":1.788,"2026-01-04":1.801,"2026-01-05":1.799,"2026-01-06":1.801,"2026-01-07":1.795,"2026-01-08":1.808,"2026-01-09":1.795,"2026-01-10":1.805,"2026-01-11":1.843,"2026-01-12":1.793,"2026-01-13":1.8,"2026-01-14":1.81,"2026-01-15":1.812,"2026-01-16":1.814,"2026-01-17":1.822,"2026-01-18":1.825,"2026-01-19":1.834,"2026-01-20":1.818,"2026-01-21":1.821,"2026-01-22":1.825,"2026-01-23":1.815,"2026-01-24":1.823,"2026-01-25":1.831,"2026-01-26":1.818,"2026-01-27":1.82,"2026-01-28":1.822,"2026-01-29":1.822,"2026-01-30":1.826,"2026-01-31":1.833},"E10":{"2026-01-01":1.697,"2026-01-02":1.675,"2026-01-03":1.682,"2026-01-04":1.699,"2026-01-05":1.697,"2026-01-06":1.696,"2026-01-07":1.695,"2026-01-08":1.699,"2026-01-09":1.685,"2026-01-10":1.7,"2026-01-11":1.736,"2026-01-12":1.69,"2026-01-13":1.692,"2026-01-14":1.699,"2026-01-15":1.709,"2026-01-16":1.71,"2026-01-17":1.716,"2026-01-18":1.717,"2026-01-19":1.722,"2026-01-20":1.706,"2026-01-21":1.713,"2026-01-22":1.713,"2026-01-23":1.707,"2026-01-24":1.716,"2026-01-25":1.724,"2026-01-26":1.712,"2026-01-27":1.714,"2026-01-28":1.711,"2026-01-29":1.711,"2026-01-30":1.714,"2026-01-31":1.726}},"dep":{"E10":{"04":[1.729,1.649,36],"06":[1.744,1.65,116],"13":[1.714,1.629,229],"83":[1.706,1.631,141],"84":[1.709,1.616,88]},"E85":{"04":[0.774,0.728,17],"06":[0.771,0.659,53],"13":[0.783,0.686,121],"83":[0.779,0.689,75],"84":[0.761,0.633,60]},"GPLc":{"04":[0.941,0.836,5],"06":[0.967,0.94,14],"13":[0.952,0.833,37],"83":[0.972,0.836,20],"84":[0.989,0.925,12]},"Gazole":{"04":[1.698,1.6,43],"06":[1.725,1.618,130],"13":[1.685,1.598,256],"83":[1.676,1.566,162],"84":[1.677,1.58,100]},"SP95":{"04":[1.795,1.709,10],"06":[1.803,1.709,21],"13":[1.753,1.655,50],"83":[1.747,1.635,46],"84":[1.766,1.699,18]},"SP98":{"04":[1.838,1.749,37],"06":[1.856,1.755,125],"13":[1.819,1.719,221],"83":[1.813,1.722,142],"84":[1.815,1.706,78]}},"route":{"E10|Autoroute":1.863,"E10|Route":1.684,"E85|Autoroute":0.996,"E85|Route":0.786,"GPLc|Autoroute":1.074,"GPLc|Route":0.917,"Gazole|Autoroute":1.829,"Gazole|Route":1.639,"SP95|Route":1.721,"SP98|Autoroute":1.967,"SP98|Route":1.79}};
+const NOW=new Date(2026,0,31,14,20), DAY=5, CARBS=['Gazole','SP95','SP98','E10','E85','GPLc'];
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fp=(p,n=3)=>p.toFixed(n).replace('.',',');
+const pd=s=>{const[a,b]=s.split(' ');const[y,m,d]=a.split('-').map(Number);const[h,mi]=(b||'0:0').split(':').map(Number);return new Date(y,m-1,d,h,mi)};
+const fd=s=>{const d=pd(s);return String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+' à '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
+const norm=s=>s.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+const JOURS=['Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi','Dimanche'];
+const ST=D.stations;
+// villes de référence (centre = moyenne des stations de la ville)
+const V={};ST.forEach(s=>{(V[s.ville]??=[]).push(s)});
+const VC=Object.fromEntries(Object.entries(V).map(([k,a])=>[k,{lat:a.reduce((x,s)=>x+s.lat,0)/a.length,lon:a.reduce((x,s)=>x+s.lon,0)/a.length,cp:a[0].cp}]));
+VC['La Seyne-Sur-Mer']={lat:43.1007,lon:5.8788,cp:'83500'};
+$('#villes').innerHTML=Object.keys(VC).sort().map(v=>`<option value="${esc(v.replace('-Sur-','-sur-').replace('-Les-','-les-').replace('-Du-','-du-'))}">`).join('');
+const km=(a,b,c,d)=>{const r=Math.PI/180,x=Math.sin((c-a)*r/2)**2+Math.cos(a*r)*Math.cos(c*r)*Math.sin((d-b)*r/2)**2;return 12742*Math.asin(Math.sqrt(x))};
+const tm=s=>{if(!s)return null;const[h,m]=s.split(':').map(Number);return h*60+m};
+function openNow(s){
+  const h=s.h[DAY];if(!h)return{o:null,t:'Horaires non renseignés'};
+  const[st,o1,f1,o2,f2]=h,n=NOW.getHours()*60+NOW.getMinutes();
+  if(st==='Ouvert 24h/24')return{o:true,t:'Ouvert 24h/24'};
+  if(st==='Fermé')return{o:false,t:'Fermé le samedi'};
+  if(st==='Ouvert'){const ok=!!((tm(o1)<=n&&n<=tm(f1))||(o2&&tm(o2)<=n&&n<=tm(f2)));const sl=[o1&&o1+'–'+f1,o2&&o2+'–'+f2].filter(Boolean).join(', ');return{o:ok,t:(ok?'Ouvert':'Fermé à cette heure')+' · '+sl}}
+  return{o:null,t:'Horaires non renseignés'};
+}
+const closedTemp=s=>s.fermee&&s.fd&&pd(s.fd)<=NOW&&(!s.ff||pd(s.ff)>=NOW);
+const old=d=>(NOW-pd(d))/864e5>7;
+const st={carb:'Gazole',ray:10,noauto:true,ville:'La Seyne-Sur-Mer',sel:null};
+function findVille(v){const n=norm(v);let k=Object.keys(VC).find(x=>norm(x)===n||VC[x].cp===v.trim());return k||Object.keys(VC).find(x=>norm(x).startsWith(n))}
+function compute(){
+  const c=VC[st.ville];const res=[],hid=[];
+  ST.forEach(s=>{
+    const d=km(c.lat,c.lon,s.lat,s.lon);if(d>st.ray)return;
+    if(st.noauto&&s.type==='Autoroute'){return}
+    const p=s.prix[st.carb];const o=openNow(s);const nm=s.adresse+', '+s.ville;
+    if(s.ruptures.includes(st.carb))return hid.push(nm+' : rupture de '+st.carb+' en cours');
+    if(!p)return;
+    if(closedTemp(s))return hid.push(nm+' : fermeture temporaire jusqu\'au '+fd(s.ff).split(' ')[0]);
+    if(o.o===false&&s.a24!=='Oui')return hid.push(nm+' : '+o.t.split(' ·')[0].toLowerCase());
+    res.push({s,d,p:p.p,date:p.d,old:old(p.d),o});
+  });
+  res.sort((a,b)=>a.p-b.p||a.d-b.d);return{res,hid};
+}
+function badges(r,cheap){
+  const b=[];if(cheap)b.push('<span class="bd cheap">Le moins cher</span>');
+  b.push(r.s.type==='Autoroute'?'<span class="bd auto">Autoroute</span>':'<span class="bd route">Route</span>');
+  if(r.old)b.push(`<span class="bd old">Prix du ${esc(fd(r.date).split(' ')[0])}, ancien</span>`);
+  if(r.o.o===false&&r.s.a24==='Oui')b.push('<span class="bd info">Boutique fermée, automate CB 24/24</span>');
+  return b.join('');
+}
+function render(){
+  const{res,hid}=compute();const fresh=res.filter(r=>!r.old);const best=fresh[0];
+  const vn=$('#ville').value||st.ville;
+  $('#h-cond').textContent=st.carb+' autour de '+vn;
+  $('#sub-cond').textContent=res.length+' stations ouvertes avec du '+st.carb+' à moins de '+st.ray+' km'+(st.noauto?', hors autoroute':'')+'.';
+  if(!best){$('#hero').innerHTML='<div class="hero"><div style="grid-column:1/-1"><h2>Aucune station à prix récent</h2><p class="muted">Élargissez le rayon ou changez de carburant.</p></div></div>';}
+  else{
+    const worst=Math.max(...fresh.map(r=>r.p)),gain=worst-best.p,pct=fresh.length>1?Math.round((fresh.filter(r=>r.p>best.p).length)/(fresh.length-1)*100):100;
+    $('#hero').innerHTML=`<div class="hero"><div class="ring" style="--p:${pct}%"><div><span><b>${pct} %</b>plus chères</span></div></div><div><div class="badges">${badges(best,true)}</div><div class="price" aria-label="${fp(best.p)} euros par litre">${fp(best.p)}<small>€/L</small></div><h2>${esc(best.s.adresse)}</h2><p class="muted" style="margin:0">${esc(best.s.ville)} · ${fp(best.d,1)} km · prix du ${esc(fd(best.date))} · ${fp(gain,3)} €/L de moins que la plus chère</p><div class="acts"><button class="btn p" type="button" data-open="${best.s.id}">Voir la fiche</button><a class="btn s" href="https://www.openstreetmap.org/directions?route=%3B${best.s.lat}%2C${best.s.lon}" rel="noopener">Itinéraire</a></div></div></div>`;
+  }
+  $('#list').innerHTML=res.map(r=>`<li><button type="button" data-open="${r.s.id}" aria-current="${st.sel===r.s.id}"><span class="lp" ${r.old?'style="color:var(--warn)"':''}>${fp(r.p)}</span><span><span class="la">${esc(r.s.adresse)}</span><br><span class="ls">${esc(r.s.ville)} · ${esc(r.o.t.split(' ·')[0])}</span><span class="badges" style="margin-top:6px">${badges(r,best&&r===best)}</span></span><span class="km">${fp(r.d,1)} km</span></button></li>`).join('');
+  const h=$('#hidden');h.hidden=!hid.length;h.querySelector('summary').textContent=hid.length+' station'+(hid.length>1?'s masquées':' masquée')+' : rupture ou fermeture';h.querySelector('ul').innerHTML=hid.map(x=>`<li>${esc(x)}</li>`).join('');
+  if(!st.sel||!res.some(r=>r.s.id===st.sel))st.sel=best?best.s.id:null;
+  fiche(res.find(r=>r.s.id===st.sel));
+}
+function fiche(r){
+  const f=$('#fiche');if(!r){f.innerHTML='<p class="muted">Sélectionnez une station.</p>';return}
+  const s=r.s;
+  f.innerHTML=`<button class="btn s close" type="button" id="fclose">Retour à la liste</button><div class="badges" style="margin-top:10px">${badges(r,false)}</div><h2 id="f-title" style="margin:10px 0 4px;font-size:28px">${esc(s.adresse)}</h2><p class="muted" style="margin:0">${esc(s.cp)} ${esc(s.ville)} · ${fp(r.d,1)} km</p>
+  <div class="pgrid">${CARBS.filter(c=>s.prix[c]||s.ruptures.includes(c)).map(c=>s.ruptures.includes(c)?`<div class="pc r"><span class="small">${c}</span><b>Rupture</b></div>`:`<div class="pc" ${c===st.carb?'style="box-shadow:inset 0 0 0 2px var(--acc)"':''}><span class="small">${c}</span><b>${fp(s.prix[c].p)}</b><span class="small muted">${esc(fd(s.prix[c].d))}</span></div>`).join('')}</div>
+  <h3>Horaires</h3><table class="hours"><tbody>${s.h.map((h,i)=>`<tr class="${i===DAY?'today':''}"><td>${JOURS[i]}${i===DAY?' (aujourd\'hui)':''}</td><td style="text-align:right">${esc(h[0]==='Ouvert'?[h[1]&&h[1]+'–'+h[2],h[3]&&h[3]+'–'+h[4]].filter(Boolean).join(', '):h[0])}</td></tr>`).join('')}</tbody></table>
+  <h3 style="margin-top:16px">Services</h3><div class="chips">${s.services.length?s.services.map(x=>`<span class="chip">${esc(x)}</span>`).join(''):'<span class="muted small">Non renseignés</span>'}</div>
+  <div class="acts"><a class="btn p" href="https://www.openstreetmap.org/directions?route=%3B${s.lat}%2C${s.lon}" rel="noopener">Itinéraire</a></div>`;
+}
+// controls
+$('#carb').innerHTML=CARBS.map(c=>`<button type="button" aria-pressed="${c===st.carb}" data-c="${c}">${c}</button>`).join('');
+$('#ray').innerHTML=[5,10,20,40].map(r=>`<button type="button" aria-pressed="${r===st.ray}" data-r="${r}">${r} km</button>`).join('');
+$('#carb').onclick=e=>{const b=e.target.closest('button');if(!b)return;st.carb=b.dataset.c;$('#carb').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));render()};
+$('#ray').onclick=e=>{const b=e.target.closest('button');if(!b)return;st.ray=+b.dataset.r;$('#ray').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));render()};
+$('#noauto').onchange=e=>{st.noauto=e.target.checked;render()};
+$('#ville').addEventListener('change',()=>{const k=findVille($('#ville').value);if(k){st.ville=k;st.sel=null;render()}});
+$('#f-search').onsubmit=e=>{e.preventDefault();const k=findVille($('#ville').value);if(k){st.ville=k;st.sel=null;render()}};
+document.addEventListener('click',e=>{const o=e.target.closest('[data-open]');if(o){st.sel=+o.dataset.open;render();$('#fiche').classList.add('open');if(innerWidth<=1100)$('#fclose')?.focus()}if(e.target.id==='fclose'){$('#fiche').classList.remove('open')}});
+
+// ===== flotte
+const dep={'83':'Var','13':'Bouches-du-Rhône','06':'Alpes-Maritimes','84':'Vaucluse','04':'Alpes-de-Haute-Provence'};
+const fl={carb:'Gazole'};const dans={'83':'dans le Var','13':'dans les Bouches-du-Rhône','06':'dans les Alpes-Maritimes','84':'dans le Vaucluse','04':'dans les Alpes-de-Haute-Provence'};
+function kpis(){
+  const dd=D.daily[fl.carb],v=Object.values(dd),first=v[0],last=v.at(-1);const dv=D.dep[fl.carb]['83'];
+  const r=D.route[fl.carb+'|Route'],a=D.route[fl.carb+'|Autoroute'];const fresh=ST.filter(s=>s.km<12&&s.type==='Route'&&s.prix[fl.carb]&&!s.ruptures.includes(fl.carb)&&!closedTemp(s)&&!old(s.prix[fl.carb].d)).sort((x,y)=>x.prix[fl.carb].p-y.prix[fl.carb].p);
+  $('#kpis').innerHTML=[
+    ['Prix moyen fin janvier',fp(dv[0])+' €/L',dv[2]+' stations du Var'],
+    ['Variation sur le mois',(last>=first?'+':'')+fp((last-first)*100,1)+' c€/L',fp(first)+' le 1er, '+fp(last)+' le 31'],
+    ['Écart autoroute / route',a?fp(a-r)+' €/L':'n.d.',a?fp(a)+' contre '+fp(r):'Pas d\'aire pour ce carburant'],
+    ['Moins chère près de La Seyne',fresh.length?fp(fresh[0].prix[fl.carb].p)+' €/L':'n.d.',fresh.length?fresh[0].adresse+', prix récent':'Aucun prix récent']
+  ].map((k,i)=>`<div class="kpi ${i===1?'dark':''}"><span class="small ${i===1?'':'muted'}">${k[0]}</span><b>${k[1]}</b><span class="small muted">${k[2]}</span></div>`).join('');
+  if(fl.carb==='Gazole')$('#h-fl').textContent='Le gazole a pris '+fp((last-first)*100,1)+' c€/L en janvier dans le Var';
+  else $('#h-fl').textContent='Le '+fl.carb+' a '+(last>=first?'pris ':'perdu ')+fp(Math.abs(last-first)*100,1)+' c€/L en janvier dans le Var';
+}
+function chart(){
+  const svg=$('#chart'),W=svg.clientWidth||600,H=300,p={l:52,r:16,t:16,b:30};
+  const e=Object.entries(D.daily[fl.carb]),v=e.map(x=>x[1]),mn=Math.min(...v)-.01,mx=Math.max(...v)+.01;
+  const X=i=>p.l+i*(W-p.l-p.r)/(e.length-1),Y=y=>p.t+(mx-y)/(mx-mn)*(H-p.t-p.b);
+  const ticks=[0,1,2,3].map(i=>mn+(mx-mn)*i/3);
+  const pts=v.map((y,i)=>X(i)+','+Y(y)).join(' ');
+  const iMax=v.indexOf(Math.max(...v));
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  svg.innerHTML=ticks.map(t=>`<line x1="${p.l}" x2="${W-p.r}" y1="${Y(t)}" y2="${Y(t)}" stroke="var(--line)"/><text x="${p.l-8}" y="${Y(t)+4}" text-anchor="end" font-size="13" fill="var(--ink2)" style="font-family:var(--num)">${fp(t)}</text>`).join('')
+   +[0,9,19,30].map(i=>`<text x="${X(i)}" y="${H-8}" text-anchor="${i?i===30?'end':'middle':'start'}" font-size="13" fill="var(--ink2)">${e[i][0].slice(8)}/01</text>`).join('')
+   +`<polyline points="${p.l},${H-p.b} ${pts} ${W-p.r},${H-p.b}" fill="var(--accfill)" fill-opacity=".12"/><polyline points="${pts}" fill="none" stroke="var(--acc)" stroke-width="3" stroke-linejoin="round"/>`
+   +`<circle cx="${X(iMax)}" cy="${Y(v[iMax])}" r="6" fill="var(--acc)"/><text x="${Math.min(X(iMax),W-90)}" y="${Y(v[iMax])-12}" text-anchor="end" font-size="14" font-weight="700" fill="var(--ink)">${fp(v[iMax])} le ${e[iMax][0].slice(8)}/01</text>`;
+  $('#chartnote').textContent='Moyenne de tous les relevés valides du jour dans le Var ('+fl.carb+'). Le 11/01 est un pic isolé, peu de relevés ce dimanche-là.';
+}
+function bars(){
+  const o=D.dep[fl.carb],e=Object.entries(o).sort((a,b)=>a[1][0]-b[1][0]),mn=e[0][1][0]-.04,mx=e.at(-1)[1][0];
+  $('#bars').innerHTML=e.map(([k,x],i)=>`<div class="bar ${i===0?'best':''}"><span>${esc(dep[k])} (${k})</span><span class="t"><i style="width:${Math.max(8,(x[0]-mn)/(mx-mn)*100)}%"></i></span><span class="num" style="font-size:18px;text-align:right">${fp(x[0])}</span></div>`).join('');
+  $('#depnote').textContent='Prix moyen, '+fl.carb+', dernier relevé de chaque station';
+  const dd=Object.values(D.daily[fl.carb]),last=dd.at(-1);
+  $('#fcv').textContent=fp(last)+' €/L';$('#fcr').textContent='attendu le 07/02 (référence naïve), entre '+fp(last-.0488)+' et '+fp(last+.0488);
+}
+$('#fcarb').innerHTML=['Gazole','SP95','SP98','E10'].map(c=>`<button type="button" aria-pressed="${c===fl.carb}" data-c="${c}">${c}</button>`).join('');
+$('#fcarb').onclick=e=>{const b=e.target.closest('button');if(!b)return;fl.carb=b.dataset.c;$('#fcarb').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));kpis();chart();bars()};
+const ro=new ResizeObserver(()=>{if($('#v-flotte').classList.contains('on'))chart()});ro.observe($('#chart'));
+function sim(){
+  const L=+$('#s-l').value||0,a=+$('#s-a').value/100,o=+$('#s-o').value/100,e=+$('#s-e').value||0,n=+$('#s-veh').value||1;
+  const lit=Math.max(0,a-o)*L,g=lit*e;
+  $('#s-res').textContent=Math.round(g).toLocaleString('fr-FR')+' €/an';
+  $('#s-det').textContent=Math.round(lit).toLocaleString('fr-FR')+' L déplacés hors autoroute × '+fp(e)+' €/L, soit '+Math.round(g/n).toLocaleString('fr-FR')+' € par véhicule';
+}
+$('#sim').oninput=sim;$('#sim').onsubmit=e=>e.preventDefault();
+const AL=[
+  {t:'Hausse du gazole dans le Var',b:'Le prix moyen du gazole est passé de 1,645 à 1,701 €/L entre le 1er et le 31 janvier (+5,6 c€/L). Conseil aux conducteurs : privilégier les stations de La Seyne-sur-Mer et Six-Fours, à 1,616 €/L.',s:null},
+  {t:'Station fermée sur une tournée',b:'Chemin de l\'Evescat, La Seyne-sur-Mer : fermeture temporaire du 07/01 au 10/02. Son prix affiché (1,566 €/L) date du 02/01 et ne doit pas être utilisé.',s:null}
+];
+function alerts(){
+  $('#alerts').innerHTML=AL.map((a,i)=>`<div class="alert ${a.s==='ok'?'ok':a.s==='no'?'no':''}"><span class="st">${a.s==='ok'?'Validée, prête à diffuser':a.s==='no'?'Rejetée':'Brouillon de l\'agent d\'analyse'}</span><h3 style="margin:4px 0 6px;font-size:19px">${esc(a.t)}</h3><p class="small" style="margin:0">${esc(a.b)}</p>${a.s?`<div class="acts"><button class="btn s" type="button" data-al="${i}" data-a="undo">Annuler</button></div>`:`<div class="acts"><button class="btn p" type="button" data-al="${i}" data-a="ok">Valider</button><button class="btn s" type="button" data-al="${i}" data-a="no">Rejeter</button></div>`}</div>`).join('');
+}
+$('#alerts').onclick=e=>{const b=e.target.closest('[data-al]');if(!b)return;const a=AL[+b.dataset.al];a.s=b.dataset.a==='undo'?null:b.dataset.a;alerts()};
+
+// ===== pro
+const CL=[
+  {n:'Transports Azur Littoral',v:42,z:'83',c:'Gazole',l:76000,a:28},
+  {n:'Méditerranée Express',v:18,z:'13',c:'Gazole',l:31000,a:40},
+  {n:'BTP Riviera',v:65,z:'06',c:'Gazole',l:120000,a:22}
+].map(x=>({...x,s:null,txt:null}));
+let cur=0;
+function cbest(z,c){return ST.filter(s=>s.cp.startsWith(z)&&s.prix[c]&&!s.ruptures.includes(c)&&!closedTemp(s)&&!old(s.prix[c].d)).sort((a,b)=>a.prix[c].p-b.prix[c].p).slice(0,3)}
+function draft(c){
+  const e=D.route[c.c+'|Autoroute']-D.route[c.c+'|Route'],g=Math.max(0,c.a/100-.05)*c.l*e,dv=D.dep[c.c][c.z],b=cbest(c.z,c.c);
+  const rank=Object.entries(D.dep[c.c]).sort((x,y)=>x[1][0]-y[1][0]).map(x=>x[0]);
+  return `Bonjour,\n\nSur janvier 2026, le ${c.c} coûtait en moyenne ${fp(dv[0])} €/L ${dans[c.z]}, ${rank.indexOf(c.z)?rank.indexOf(c.z)+1+'e':'1er'} département le moins cher sur ${rank.length} dans la région.\n\nVotre flotte fait environ ${c.a} % de ses pleins sur autoroute. En descendant à 5 %, l'économie estimée est de ${Math.round(g).toLocaleString('fr-FR')} € par an (écart moyen autoroute/route de ${fp(e)} €/L, mesuré dans le Var).\n`+(b.length?`\nStations recommandées : ${b.map(s=>s.adresse+' ('+s.ville+', '+fp(s.prix[c.c].p)+' €/L)').join(' ; ')}.\n`:'')+`\nCes chiffres sont des estimations, pas une garantie.\n\nAdam, Routalis`;
+}
+function pro(){
+  $('#clients').innerHTML=CL.map((c,i)=>`<li><button type="button" aria-pressed="${i===cur}" data-cl="${i}"><b>${esc(c.n)}</b><br><span class="small">${c.v} véhicules · ${esc(dep[c.z])} · ${c.s==='ok'?'recommandation validée':c.s==='no'?'recommandation rejetée':'brouillon en attente'}</span></button></li>`).join('');
+  const c=CL[cur];c.txt??=draft(c);
+  $('#c-name').textContent=c.n;$('#c-meta').textContent=c.v+' véhicules · zone '+dep[c.z]+' · '+c.c+' · '+c.l.toLocaleString('fr-FR')+' L par an';
+  const e=D.route[c.c+'|Autoroute']-D.route[c.c+'|Route'];
+  $('#c-kpis').innerHTML=[['Prix moyen zone',fp(D.dep[c.c][c.z][0])+' €/L'],['Part autoroute',c.a+' %'],['Économie estimée',Math.round(Math.max(0,c.a/100-.05)*c.l*e).toLocaleString('fr-FR')+' €/an']].map((k,i)=>`<div class="kpi ${i===2?'dark':''}" style="background:${i===2?'':'var(--soft)'}"><span class="small">${k[0]}</span><b style="font-size:28px">${k[1]}</b></div>`).join('');
+  $('#reco').value=c.txt;
+  $('#r-log').textContent=c.s==='ok'?'Validée par Adam le 31/01 à 14:20. Elle peut être envoyée au client.':c.s==='no'?'Rejetée. Modifiez le brouillon ou laissez-le de côté.':'En attente de validation. Rien n\'est envoyé au client sans elle.';
+}
+$('#clients').onclick=e=>{const b=e.target.closest('[data-cl]');if(!b)return;CL[cur].txt=$('#reco').value;cur=+b.dataset.cl;pro()};
+$('#reco').oninput=()=>{CL[cur].txt=$('#reco').value};
+$('#r-ok').onclick=()=>{CL[cur].s='ok';pro()};$('#r-no').onclick=()=>{CL[cur].s='no';pro()};
+
+// ===== assistant
+const SUG=['Gazole le moins cher près de La Seyne-sur-Mer','Quel département est le moins cher en SP98 ?','Prévision du gazole à 7 jours','Combien économiser avec 50 véhicules ?'];
+$('#sugg').innerHTML=SUG.map(s=>`<button type="button">${esc(s)}</button>`).join('');
+function add(cls,who,html,src){const m=document.createElement('div');m.className='m '+cls;m.innerHTML=`<span class="who">${esc(who)}</span>${html}${src?`<span class="src">${esc(src)}</span>`:''}`;$('#msgs').append(m);$('#msgs').scrollTop=1e6}
+const SRC='Source : open data prix-carburants, relevés au 31/01/2026';
+function answer(q){
+  const n=norm(q),c=CARBS.find(x=>n.includes(norm(x)))||'Gazole';
+  const vil=Object.keys(VC).find(v=>n.includes(norm(v)))||(n.includes('toulon')?'Toulon':'La Seyne-Sur-Mer');
+  if(/prevision|j7|semaine|7jours|demain/.test(n)){const v=Object.values(D.daily[c in D.daily?c:'Gazole']),l=v.at(-1);return add('a','Agent d\'analyse de flotte',`<p style="margin:0">Pour le ${esc(c)} dans le Var, la meilleure estimation au 07/02 reste <b>${fp(l)} €/L</b>, à ± 0,049 €/L. Notre modèle Ridge ne bat pas encore la référence naïve, donc je ne présente pas de tendance comme une certitude.</p>`,SRC)}
+  if(/econom|simul|vehicule|flotte/.test(n)){const m=q.match(/\d+/),v=m?+m[0]:50,L=v*1800,g=L*.26*(D.route['Gazole|Autoroute']-D.route['Gazole|Route']);return add('a','Agent d\'analyse de flotte',`<p style="margin:0">Avec ${v} véhicules (environ ${L.toLocaleString('fr-FR')} L par an), passer de 31 % à 5 % de pleins sur autoroute ferait gagner environ <b>${Math.round(g).toLocaleString('fr-FR')} € par an</b>. C'est une estimation : ajustez vos chiffres dans le simulateur du cockpit.</p>`,'Écart autoroute/route mesuré dans le Var en janvier 2026')}
+  if(/departement|region|compar|zone/.test(n)){const e=Object.entries(D.dep[c]).sort((a,b)=>a[1][0]-b[1][0]);return add('a','Agent d\'analyse de flotte',`<p style="margin:0">${esc(c)}, prix moyen par département :</p><ol>${e.map(([k,x])=>`<li>${esc(dep[k])} : ${fp(x[0])} €/L</li>`).join('')}</ol>`,SRC)}
+  if(/moinscher|station|plein|pres|proche|ou/.test(n)){const sv={...st};st.carb=c;st.ville=vil;st.ray=10;st.noauto=true;const{res}=compute();Object.assign(st,sv);const f=res.filter(r=>!r.old).slice(0,3);
+    if(!f.length)return add('a','Agent de recherche de stations','<p style="margin:0">Je ne trouve pas de station avec un prix récent pour ce carburant dans 10 km. Voulez-vous élargir le rayon ?</p>');
+    return add('a','Agent de recherche de stations',`<p style="margin:0">${esc(c)} près de ${esc(vil)}, stations ouvertes hors autoroute :</p><ol>${f.map(r=>`<li><b>${fp(r.p)} €/L</b>, ${esc(r.s.adresse)}, ${esc(r.s.ville)} (${fp(r.d,1)} km, prix du ${esc(fd(r.date))})</li>`).join('')}</ol>`,SRC)}
+  add('a','Agent superviseur','<p style="margin:0">Je peux chercher une station, comparer des départements, donner une prévision à 7 jours ou estimer des économies. Pouvez-vous préciser votre demande ?</p>');
+}
+function ask(q){if(!q.trim())return;add('u','Vous',`<p style="margin:0">${esc(q)}</p>`);answer(q)}
+$('#askf').onsubmit=e=>{e.preventDefault();ask($('#q').value);$('#q').value=''};
+$('#sugg').onclick=e=>{const b=e.target.closest('button');if(b)ask(b.textContent)};
+add('a','Agent superviseur','<p style="margin:0">Bonjour. Posez une question sur les prix, les stations ou les économies de votre flotte. Je réponds uniquement à partir des données, avec leur date.</p>');
+ask('Gazole le moins cher près de La Seyne-sur-Mer');
+
+
+// ===== carte
+const MC=['Gazole','SP95','SP98','E10','E85','GPLc'];
+const mp={carb:0,noauto:false,sel:null,k:1,x:0,y:0,data:null,dep:null,bins:[]};
+const cv=$('#map'),cx=cv.getContext('2d');const K=Math.cos(46.5*Math.PI/180);
+const prj=(lon,lat)=>[lon*K,-lat];
+let W0=0,H0=0;
+function fit(){const r=cv.getBoundingClientRect();W0=r.width;H0=r.height;const d=devicePixelRatio||1;cv.width=W0*d;cv.height=H0*d;cx.setTransform(d,0,0,d,0,0)}
+function home(){const [x0,y0]=prj(-5.2,51.2),[x1,y1]=prj(9.6,41.3);mp.k=Math.min(W0/(x1-x0),H0/(y1-y0))*0.94;mp.x=W0/2-(x0+x1)/2*mp.k;mp.y=H0/2-(y0+y1)/2*mp.k}
+const toS=(lon,lat)=>{const[a,b]=prj(lon,lat);return[a*mp.k+mp.x,b*mp.k+mp.y]};
+const probe=document.createElement('span');probe.hidden=true;document.body.append(probe);function col(n){probe.style.color='var('+n+')';return getComputedStyle(probe).color}
+const PAL=['#b23e17','#e8603c','#f2a07f','#b9b6ae','#7d7a73'];
+function visible(s){const p=s[7][mp.carb];if(!p||s[9])return false;if(mp.noauto&&s[6])return false;return true}
+function bins(){const v=mp.data.filter(visible).filter(s=>!s[8].includes(mp.carb)).map(s=>s[7][mp.carb][0]).sort((a,b)=>a-b);mp.bins=[.2,.4,.6,.8].map(q=>v[Math.floor(q*(v.length-1))]);mp.min=v[0];mp.max=v.at(-1);mp.n=v.length;
+  const b=mp.bins;$('#legend').innerHTML=`<b>${MC[mp.carb]}, dernier prix connu (€/L)</b><div class="lr">${PAL.map((c,i)=>`<span><i style="background:${c}"></i>${i===0?'≤ '+fp(b[0]):i===4?'> '+fp(b[3]):fp(b[i-1])+'–'+fp(b[i])}</span>`).join('')}<span><i style="background:transparent;box-shadow:inset 0 0 0 2px var(--rupt)"></i>rupture</span></div>`;
+  $('#sub-map').textContent=mp.n.toLocaleString('fr-FR')+' stations avec un prix de '+MC[mp.carb]+' en janvier 2026, du '+fp(mp.min)+' au '+fp(mp.max)+' €/L. Cliquez sur un point pour voir ses prix.'}
+const cb=p=>{const b=mp.bins;return PAL[p<=b[0]?0:p<=b[1]?1:p<=b[2]?2:p<=b[3]?3:4]};
+function draw(){
+  if(!mp.data)return;cx.clearRect(0,0,W0,H0);
+  cx.fillStyle=col('--soft');cx.strokeStyle=col('--line');cx.lineWidth=1;
+  for(const f of mp.dep.features){const polys=f.geometry.type==='Polygon'?[f.geometry.coordinates]:f.geometry.coordinates;cx.beginPath();for(const poly of polys)for(const ring of poly){ring.forEach((c,i)=>{const[x,y]=toS(c[0],c[1]);i?cx.lineTo(x,y):cx.moveTo(x,y)});cx.closePath()}cx.fill();cx.stroke()}
+  const r=Math.max(1.6,Math.min(7,mp.k/45));const order=mp.data.filter(visible).sort((a,b)=>b[7][mp.carb][0]-a[7][mp.carb][0]);
+  for(const s of order){const[x,y]=toS(s[2],s[1]);if(x<-10||y<-10||x>W0+10||y>H0+10)continue;const ru=s[8].includes(mp.carb);cx.beginPath();cx.arc(x,y,r,0,7);if(ru){cx.strokeStyle=col('--rupt');cx.lineWidth=1.5;cx.stroke()}else{cx.fillStyle=cb(s[7][mp.carb][0]);cx.fill()}}
+  if(mp.sel){const[x,y]=toS(mp.sel[2],mp.sel[1]);cx.beginPath();cx.arc(x,y,r+6,0,7);cx.strokeStyle=col('--ink');cx.lineWidth=3;cx.stroke()}
+  top10();
+}
+const mold=p=>+p[1].slice(0,2)<24&&p[1].slice(3,5)==='01';
+function top10(){
+  const v=mp.data.filter(s=>visible(s)&&!s[8].includes(mp.carb)&&!mold(s[7][mp.carb])).filter(s=>{const[x,y]=toS(s[2],s[1]);return x>=0&&y>=0&&x<=W0&&y<=H0}).sort((a,b)=>a[7][mp.carb][0]-b[7][mp.carb][0]).slice(0,8);
+  $('#top10').innerHTML=v.map(s=>`<li><button type="button" data-ms="${s[0]}"><b>${fp(s[7][mp.carb][0])}</b><span>${esc(s[3])}<br><span class="muted">${esc(s[4])}${s[6]?' · autoroute':''}</span></span></button></li>`).join('')||'<li class="muted small">Aucune station dans cette vue.</li>';
+}
+function mfiche(s){
+  mp.sel=s;const f=$('#mfiche');
+  f.innerHTML=`<div class="badges">${s[6]?'<span class="bd auto">Autoroute</span>':'<span class="bd route">Route</span>'}${s[9]?'<span class="bd old">Fermée temporairement</span>':''}</div><h2 style="margin:10px 0 4px">${esc(s[3])}</h2><p class="muted" style="margin:0">${esc(s[5])} ${esc(s[4])}</p><div class="pgrid">${MC.map((c,i)=>s[8].includes(i)?`<div class="pc r"><span class="small">${c}</span><b>Rupture</b></div>`:s[7][i]?`<div class="pc" ${i===mp.carb?'style="box-shadow:inset 0 0 0 2px var(--acc)"':''}><span class="small">${c}</span><b>${fp(s[7][i][0])}</b><span class="small ${mold(s[7][i])?'':'muted'}" ${mold(s[7][i])?'style="color:var(--warn);font-weight:700"':''}>${esc(s[7][i][1])}${mold(s[7][i])?', ancien':''}</span></div>`:'').join('')}</div><p class="small muted" style="margin:0">Dernier prix connu de chaque carburant dans la base (janvier 2026).</p><div class="acts"><a class="btn s" href="https://www.openstreetmap.org/directions?route=%3B${s[1]}%2C${s[2]}" rel="noopener">Itinéraire</a></div>`;
+  draw();
+}
+function zoomAt(f,px,py){mp.x=px-(px-mp.x)*f;mp.y=py-(py-mp.y)*f;mp.k*=f;draw()}
+cv.addEventListener('wheel',e=>{e.preventDefault();const r=cv.getBoundingClientRect();zoomAt(e.deltaY<0?1.25:0.8,e.clientX-r.left,e.clientY-r.top)},{passive:false});
+const pts=new Map();let moved=false,pinch=0;
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);moved=false});
+cv.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;const p=pts.get(e.pointerId);
+  if(pts.size===2){const [a,b]=[...pts.values()];const d0=Math.hypot(a[0]-b[0],a[1]-b[1]);pts.set(e.pointerId,[e.clientX,e.clientY]);const [c,d]=[...pts.values()];const d1=Math.hypot(c[0]-d[0],c[1]-d[1]);const r=cv.getBoundingClientRect();if(d0)zoomAt(d1/d0,(c[0]+d[0])/2-r.left,(c[1]+d[1])/2-r.top);moved=true;return}
+  const dx=e.clientX-p[0],dy=e.clientY-p[1];if(Math.abs(dx)+Math.abs(dy)>3)moved=true;mp.x+=dx;mp.y+=dy;pts.set(e.pointerId,[e.clientX,e.clientY]);draw()});
+cv.addEventListener('pointerup',e=>{pts.delete(e.pointerId);if(moved)return;const r=cv.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top;let best=null,bd=14;for(const s of mp.data){if(!visible(s))continue;const[x,y]=toS(s[2],s[1]);const d=Math.hypot(x-px,y-py);if(d<bd){bd=d;best=s}}if(best)mfiche(best)});
+cv.addEventListener('pointercancel',e=>pts.delete(e.pointerId));
+cv.addEventListener('keydown',e=>{const m={ArrowLeft:[60,0],ArrowRight:[-60,0],ArrowUp:[0,60],ArrowDown:[0,-60]}[e.key];if(m){e.preventDefault();mp.x+=m[0];mp.y+=m[1];draw()}else if(e.key==='+'||e.key==='='){zoomAt(1.4,W0/2,H0/2)}else if(e.key==='-'){zoomAt(1/1.4,W0/2,H0/2)}});
+$('#zin').onclick=()=>zoomAt(1.5,W0/2,H0/2);$('#zout').onclick=()=>zoomAt(1/1.5,W0/2,H0/2);$('#zreset').onclick=()=>{home();draw()};
+$('#mcarb').innerHTML=MC.map((c,i)=>`<button type="button" aria-pressed="${i===mp.carb}" data-c="${i}">${c}</button>`).join('');
+$('#mcarb').onclick=e=>{const b=e.target.closest('button');if(!b)return;mp.carb=+b.dataset.c;$('#mcarb').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));bins();draw();if(mp.sel)mfiche(mp.sel)};
+$('#mnoauto').onchange=e=>{mp.noauto=e.target.checked;bins();draw()};
+$('#top10').onclick=e=>{const b=e.target.closest('[data-ms]');if(!b)return;mfiche(mp.data.find(s=>s[0]===+b.dataset.ms))};
+$('#mapf').onsubmit=e=>{e.preventDefault();const q=norm($('#mq').value);if(!q||!mp.data)return;const hit=mp.data.filter(s=>s[5]===$('#mq').value.trim()||norm(s[4])===q);const h=hit.length?hit:mp.data.filter(s=>norm(s[4]).startsWith(q));if(!h.length){$('#sub-map').textContent='Aucune station trouvée pour « '+$('#mq').value+' ».';return}
+  const lon=h.reduce((a,s)=>a+s[2],0)/h.length,lat=h.reduce((a,s)=>a+s[1],0)/h.length;const[x,y]=prj(lon,lat);mp.k=Math.max(mp.k,2200);mp.x=W0/2-x*mp.k;mp.y=H0/2-y*mp.k;draw()};
+const mro=new ResizeObserver(()=>{if(!$('#v-carte').classList.contains('on'))return;const first=!W0;fit();if(first||!mp.inited){home();mp.inited=true}draw()});mro.observe(cv);
+async function loadMap(){
+  try{
+    const r=await fetch('stations.json');const len=+r.headers.get('content-length')||0;const rd=r.body.getReader();let got=0,ch=[];
+    for(;;){const{done,value}=await rd.read();if(done)break;ch.push(value);got+=value.length;$('#mload').textContent='Chargement des stations… '+(got/1048576).toFixed(1)+' Mo'+(len?' sur '+(len/1048576).toFixed(1):'')}
+    const txt=new TextDecoder().decode(await new Blob(ch).arrayBuffer());mp.data=JSON.parse(txt);
+    mp.dep=await (await fetch('dep.json')).json();
+    $('#mload').remove();bins();if($('#v-carte').classList.contains('on')){fit();home();mp.inited=true;draw()}
+  }catch(err){$('#mload').textContent='Impossible de charger les stations.'}
+}
+loadMap();
+
+// ===== routing
+function route(){
+  const v=['conducteur','carte','flotte','pro','assistant'].includes(location.hash.slice(1))?location.hash.slice(1):'conducteur';
+  document.querySelectorAll('.v').forEach(x=>x.classList.toggle('on',x.id==='v-'+v));
+  document.querySelectorAll('.nav a').forEach(a=>a.dataset.v===v?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
+  if(v==='flotte')chart();if(v==='carte'&&mp.data){fit();if(!mp.inited){home();mp.inited=true}draw()}
+}
+addEventListener('hashchange',route);
+render();kpis();bars();sim();alerts();pro();route();
+}
+</script>
+</body>
+</html>
