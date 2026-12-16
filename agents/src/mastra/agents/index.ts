@@ -1,12 +1,28 @@
+import { createGroq } from '@ai-sdk/groq'
 import { Agent } from '@mastra/core/agent'
 import { Memory } from '@mastra/memory'
 import { PostgresStore } from '@mastra/pg'
 import { geocoderAdresse, lireFlotte, lirePrevisions, preparerAlerte, prixTempsReel, requeteSql, stationsProches, tousLesOutils } from '../tools'
 
-/** Modèle : Mistral Small (hébergement UE) par défaut. Clé : MISTRAL_API_KEY. */
+function resoudreModeleGroq() {
+  const groqApiKey = process.env.GROQ_API_KEY?.trim()
+  const groqModel = process.env.GROQ_MODEL?.trim()
+
+  if (!groqApiKey) {
+    throw new Error('GROQ_API_KEY est manquante ou vide : veuillez renseigner votre clé API Groq dans .env.')
+  }
+  if (!groqModel) {
+    throw new Error('GROQ_MODEL est manquante ou vide : veuillez renseigner le modèle Groq dans .env.')
+  }
+
+  const groq = createGroq({ apiKey: groqApiKey })
+  return groq(groqModel.replace(/^groq\//, ''))
+}
+
+/** Modèle LLM configuré dynamiquement via GROQ_MODEL et GROQ_API_KEY (ou mock pour les tests). */
 export const MODELE: any = process.env.CARBUSMART_MODEL === 'mock'
   ? (await import('@mastra/core/test-utils/llm-mock')).createMockModel({ mockText: 'Réponse simulée pour les tests.', version: 'v2' })
-  : (process.env.CARBUSMART_MODEL ?? 'mistral/mistral-small-latest')
+  : resoudreModeleGroq()
 
 export const stockage = process.env.MASTRA_DATABASE_URL
   ? new PostgresStore({ id: 'carbusmart-mastra', connectionString: process.env.MASTRA_DATABASE_URL, schemaName: 'mastra' })
