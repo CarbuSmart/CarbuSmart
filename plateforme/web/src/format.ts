@@ -28,5 +28,6 @@ export function quintiles(valeurs: number[]): number[] {
   if (!v.length) return []
   return [0.2, 0.4, 0.6, 0.8].map(q => v[Math.floor(q * (v.length - 1))])
 }
-export const PALETTE = ['#b23e17', '#e8603c', '#f2a07f', '#b9b6ae', '#7d7a73']
+/** Du moins cher (orange foncé) au plus cher (gris), couleurs du design system CarbuSmart. */
+export const PALETTE = ['#7C2D12', '#C2410C', '#EA580C', '#8D8D86', '#55554F']
 export const couleur = (p: number, b: number[]) => PALETTE[b.length ? (p <= b[0] ? 0 : p <= b[1] ? 1 : p <= b[2] ? 2 : p <= b[3] ? 3 : 4) : 1]

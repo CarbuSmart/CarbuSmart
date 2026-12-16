@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, afterEach } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { couleur, prix, quintiles, PALETTE } from './format'
-import { vuesPour } from './App'
+import { libelleRole, vuesPour } from './App'
 import { CarteAction } from './vues/Validations'
 import { Graphique } from './vues/Flotte'
 
@@ -28,6 +28,14 @@ describe('navigation par rôle', () => {
   it('un gestionnaire voit le cockpit et l’écran de validation', () => {
     const ids = vuesPour({ id: 'a', nom: 'a', roles: ['gestionnaire'], entrepriseId: 1 }).map(v => v.id)
     expect(ids).toContain('flotte'); expect(ids).toContain('pro')
+  })
+})
+
+describe('libellé du rôle', () => {
+  it('affiche le rôle le plus élevé avec les noms de la charte', () => {
+    expect(libelleRole({ id: 'a', nom: 'a', roles: ['conducteur'], entrepriseId: 1 })).toBe('Conducteur')
+    expect(libelleRole({ id: 'a', nom: 'a', roles: ['conducteur', 'gestionnaire'], entrepriseId: 1 })).toBe('Gestionnaire de flotte')
+    expect(libelleRole({ id: 'a', nom: 'a', roles: ['charge_clientele'], entrepriseId: null })).toBe('Gestionnaire de compte')
   })
 })
 

@@ -12,13 +12,17 @@ type Vue = 'conducteur' | 'carte' | 'flotte' | 'pro' | 'assistant'
 /** Navigation selon le rôle Keycloak : le conducteur ne voit ni la flotte ni les validations. */
 export function vuesPour(u: Utilisateur): { id: Vue; long: string; court: string }[] {
   const v: { id: Vue; long: string; court: string }[] = [
-    { id: 'conducteur', long: 'Trouver une station', court: 'Stations' },
+    { id: 'conducteur', long: 'Recherche de stations', court: 'Stations' },
     { id: 'carte', long: 'Carte des stations', court: 'Carte' },
   ]
-  if (aRole(u, 'gestionnaire', 'charge_clientele')) v.push({ id: 'flotte', long: 'Cockpit flotte', court: 'Flotte' }, { id: 'pro', long: 'Actions à valider', court: 'Valider' })
+  if (aRole(u, 'gestionnaire', 'charge_clientele')) v.push({ id: 'flotte', long: 'Tableau de bord flotte', court: 'Flotte' }, { id: 'pro', long: 'Actions à valider', court: 'Valider' })
   v.push({ id: 'assistant', long: 'Assistant IA', court: 'Assistant' })
   return v
 }
+
+const ROLES: Record<string, string> = { conducteur: 'Conducteur', gestionnaire: 'Gestionnaire de flotte', charge_clientele: 'Gestionnaire de compte', admin: 'Administrateur' }
+export const libelleRole = (u: Utilisateur) => ROLES[(['admin', 'charge_clientele', 'gestionnaire', 'conducteur'] as const).find(r => u.roles.includes(r)) ?? 'conducteur']
+const initiales = (nom: string) => nom.split(/[\s.@_-]+/).filter(Boolean).slice(0, 2).map(m => m[0]!.toUpperCase()).join('')
 
 export function Coquille({ u, instant }: { u: Utilisateur; instant: string }) {
   const vues = vuesPour(u)
@@ -30,13 +34,15 @@ export function Coquille({ u, instant }: { u: Utilisateur; instant: string }) {
     <>
       <a className="skip" href="#main">Aller au contenu</a>
       <div className="app">
-        <nav className="side" aria-label="Espaces CarbuSmart">
+        <nav className="side" aria-label="Menu principal">
           <div className="brand">{LOGO}CarbuSmart</div>
           <div className="nav">
             {vues.map(v => <a key={v.id} href={`#${v.id}`} aria-current={v.id === vue ? 'page' : undefined}>{ICONES[v.id] ?? ICONES.pro}<span className="lg">{v.long}</span><span className="sh">{v.court}</span></a>)}
           </div>
-          <div className="sidefoot"><b>Données au {new Date(instant.replace(' ', 'T')).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}</b>Prix open data prix-carburants, mis à jour toutes les 30 minutes.
-            <div className="user">Connecté : {u.nom}<br /><button type="button" onClick={deconnecter}>Se déconnecter</button></div></div>
+          <div className="sidefoot">
+            <p style={{ margin: 0 }}><b>Prix relevés au {new Date(instant.replace(' ', 'T')).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}</b>Open data prix-carburants, mis à jour toutes les 30 minutes.</p>
+            <div className="user"><span className="av" aria-hidden="true">{initiales(u.nom)}</span><div>{u.nom}<span>{libelleRole(u)}</span><button type="button" onClick={deconnecter}>Se déconnecter</button></div></div>
+          </div>
         </nav>
         <main id="main" tabIndex={-1}>
           {vue === 'conducteur' && <VueStations />}
