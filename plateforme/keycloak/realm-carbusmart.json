@@ -1,0 +1,119 @@
+{
+  "realm": "carbusmart",
+  "enabled": true,
+  "displayName": "CarbuSmart",
+  "registrationAllowed": false,
+  "resetPasswordAllowed": true,
+  "rememberMe": false,
+  "loginWithEmailAllowed": true,
+  "bruteForceProtected": true,
+  "failureFactor": 5,
+  "sslRequired": "external",
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "passwordPolicy": "length(12) and notUsername and notEmail",
+  "internationalizationEnabled": true,
+  "supportedLocales": [
+    "fr"
+  ],
+  "defaultLocale": "fr",
+  "roles": {
+    "realm": [
+      {
+        "name": "conducteur",
+        "description": "Recherche de stations, carte, assistant"
+      },
+      {
+        "name": "gestionnaire",
+        "description": "Cockpit flotte, simulateur, validation des actions de son entreprise"
+      },
+      {
+        "name": "charge_clientele",
+        "description": "Équipe Routalis : toutes les entreprises, rapports hebdomadaires"
+      },
+      {
+        "name": "admin",
+        "description": "Administration"
+      }
+    ]
+  },
+  "clientScopes": [
+    {
+      "name": "entreprise",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "entreprise_id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "config": {
+            "user.attribute": "entreprise_id",
+            "claim.name": "entreprise_id",
+            "jsonType.label": "int",
+            "access.token": "true",
+            "id.token": "false",
+            "userinfo.token": "false"
+          }
+        }
+      ]
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "carbusmart-web",
+      "name": "Plateforme CarbuSmart",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "redirectUris": [
+        "https://carbusmart.carbulis.duckdns.org/*",
+        "http://localhost:5173/*"
+      ],
+      "webOrigins": [
+        "https://carbusmart.carbulis.duckdns.org",
+        "http://localhost:5173"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "https://carbusmart.carbulis.duckdns.org/*##http://localhost:5173/*"
+      },
+      "defaultClientScopes": [
+        "entreprise",
+        "roles",
+        "profile",
+        "basic"
+      ],
+      "protocolMappers": [
+        {
+          "name": "audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "carbusmart-web",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "attributes": {
+    "userProfileEnabled": "true"
+  },
+  "components": {
+    "org.keycloak.userprofile.UserProfileProvider": [
+      {
+        "providerId": "declarative-user-profile",
+        "subComponents": {},
+        "config": {
+          "kc.user.profile.config": [
+            "{\"attributes\": [{\"name\": \"username\", \"displayName\": \"${username}\", \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\", \"user\"]}}, {\"name\": \"email\", \"displayName\": \"${email}\", \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\", \"user\"]}}, {\"name\": \"firstName\", \"displayName\": \"${firstName}\", \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\", \"user\"]}}, {\"name\": \"lastName\", \"displayName\": \"${lastName}\", \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\", \"user\"]}}, {\"name\": \"entreprise_id\", \"displayName\": \"Entreprise (identifiant CarbuSmart)\", \"permissions\": {\"view\": [\"admin\"], \"edit\": [\"admin\"]}, \"validations\": {\"integer\": {\"min\": \"1\"}}}], \"unmanagedAttributePolicy\": \"ADMIN_VIEW\"}"
+          ]
+        }
+      }
+    ]
+  }
+}

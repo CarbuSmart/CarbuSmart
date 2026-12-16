@@ -1,0 +1,31 @@
+{
+ "total_count": 2,
+ "results": [
+  {
+   "id": 83590001,
+   "latitude": "4331600",
+   "longitude": "627500",
+   "cp": "83590",
+   "pop": "R",
+   "adresse": "Le Murier, RD 97",
+   "ville": "Gonfaron",
+   "horaires": "{\"@automate-24-24\": \"1\", \"jour\": [{\"@id\": \"1\", \"@nom\": \"Lundi\", \"@ferme\": \"\", \"horaire\": {\"@ouverture\": \"00.00\", \"@fermeture\": \"00.00\"}}, {\"@id\": \"2\", \"@nom\": \"Mardi\", \"@ferme\": \"\", \"horaire\": {\"@ouverture\": \"00.00\", \"@fermeture\": \"00.00\"}}, {\"@id\": \"3\", \"@nom\": \"Mercredi\", \"@ferme\": \"\", \"horaire\": {\"@ouverture\": \"00.00\", \"@fermeture\": \"00.00\"}}, {\"@id\": \"4\", \"@nom\": \"Jeudi\", \"@ferme\": \"\", \"horaire\": {\"@ouverture\": \"00.00\", \"@fermeture\": \"00.00\"}}, {\"@id\": \"5\", \"@nom\": \"Vendredi\", \"@ferme\": \"\", \"horaire\": {\"@ouverture\": \"00.00\", \"@fermeture\": \"00.00\"}}, {\"@id\": \"6\", \"@nom\": \"Samedi\", \"@ferme\": \"\", \"horaire\": {\"@ouverture\": \"00.00\", \"@fermeture\": \"00.00\"}}, {\"@id\": \"7\", \"@nom\": \"Dimanche\", \"@ferme\": \"\", \"horaire\": {\"@ouverture\": \"00.00\", \"@fermeture\": \"00.00\"}}]}",
+   "services": "{\"service\": [\"DAB (Distributeur automatique de billets)\", \"Automate CB 24/24\", \"Station de gonflage\", \"Lavage automatique\", \"Laverie\", \"Vente d'additifs carburants\", \"Vente de gaz domestique (Butane, Propane)\", \"Bornes \\u00e9lectriques\"]}",
+   "prix": "[{\"@nom\": \"Gazole\", \"@id\": \"1\", \"@maj\": \"2026-12-12 09:39:03\", \"@valeur\": \"1.849\"}, {\"@nom\": \"E85\", \"@id\": \"3\", \"@maj\": \"2026-12-12 09:39:03\", \"@valeur\": \"0.839\"}, {\"@nom\": \"E10\", \"@id\": \"5\", \"@maj\": \"2026-12-12 09:39:03\", \"@valeur\": \"1.877\"}, {\"@nom\": \"SP98\", \"@id\": \"6\", \"@maj\": \"2026-11-30 09:58:06\", \"@valeur\": \"1.999\"}]",
+   "rupture": "[{\"@nom\": \"SP95\", \"@id\": \"2\", \"@debut\": \"2021-11-05 07:55:41\", \"@fin\": \"\", \"@type\": \"definitive\"}, {\"@nom\": \"GPLc\", \"@id\": \"4\", \"@debut\": \"2021-11-05 07:55:41\", \"@fin\": \"\", \"@type\": \"definitive\"}]"
+  },
+  {
+   "id": 83600026,
+   "latitude": "4343100.0975239",
+   "longitude": "675528.03524051",
+   "cp": "83600",
+   "pop": "R",
+   "adresse": "959 avenue du Maréchal de Lattre de Tassigny",
+   "ville": "Fréjus",
+   "horaires": "{\"@automate-24-24\": \"1\", \"jour\": [{\"@id\": \"1\", \"@nom\": \"Lundi\", \"@ferme\": \"1\", \"horaire\": {\"@ouverture\": \"01.00\", \"@fermeture\": \"01.00\"}}, {\"@id\": \"2\", \"@nom\": \"Mardi\", \"@ferme\": \"1\", \"horaire\": {\"@ouverture\": \"01.00\", \"@fermeture\": \"01.00\"}}, {\"@id\": \"3\", \"@nom\": \"Mercredi\", \"@ferme\": \"1\", \"horaire\": {\"@ouverture\": \"01.00\", \"@fermeture\": \"01.00\"}}, {\"@id\": \"4\", \"@nom\": \"Jeudi\", \"@ferme\": \"1\", \"horaire\": {\"@ouverture\": \"01.00\", \"@fermeture\": \"01.00\"}}, {\"@id\": \"5\", \"@nom\": \"Vendredi\", \"@ferme\": \"1\", \"horaire\": {\"@ouverture\": \"01.00\", \"@fermeture\": \"01.00\"}}, {\"@id\": \"6\", \"@nom\": \"Samedi\", \"@ferme\": \"1\", \"horaire\": {\"@ouverture\": \"01.00\", \"@fermeture\": \"01.00\"}}, {\"@id\": \"7\", \"@nom\": \"Dimanche\", \"@ferme\": \"1\", \"horaire\": {\"@ouverture\": \"01.00\", \"@fermeture\": \"01.00\"}}]}",
+   "services": "{\"service\": [\"Automate CB 24/24\", \"Carburant additiv\\u00e9\", \"Station de gonflage\"]}",
+   "prix": "[{\"@nom\": \"Gazole\", \"@id\": \"1\", \"@maj\": \"2026-12-11 07:41:44\", \"@valeur\": \"1.959\"}, {\"@nom\": \"E85\", \"@id\": \"3\", \"@maj\": \"2026-12-03 09:12:16\", \"@valeur\": \"0.839\"}, {\"@nom\": \"E10\", \"@id\": \"5\", \"@maj\": \"2026-12-15 07:49:36\", \"@valeur\": \"1.899\"}, {\"@nom\": \"SP98\", \"@id\": \"6\", \"@maj\": \"2026-12-07 12:04:10\", \"@valeur\": \"1.999\"}]",
+   "rupture": "[{\"@nom\": \"SP95\", \"@id\": \"2\", \"@debut\": \"2023-01-05 07:55:45\", \"@fin\": \"\", \"@type\": \"definitive\"}, {\"@nom\": \"GPLc\", \"@id\": \"4\", \"@debut\": \"2023-01-05 07:55:45\", \"@fin\": \"\", \"@type\": \"definitive\"}]"
+  }
+ ]
+}
