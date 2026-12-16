@@ -3,7 +3,7 @@
 **Adresse :** https://carbusmart.carbulis.duckdns.org · **Compte :** fourni par votre chargé de clientèle Routalis (pas d'inscription libre). À la première connexion, choisissez un mot de passe d'au moins 12 caractères.
 
 ## 1. Trouver la station la moins chère (tous les comptes)
-1. Menu **Trouver une station**. Tapez une adresse, une ville ou un code postal, ou cliquez sur **Utiliser ma position**.
+1. Menu **Recherche de stations**. Tapez une adresse, une ville ou un code postal, ou cliquez sur **Utiliser ma position**.
 2. Choisissez le **carburant**, le **rayon** (5, 10 ou 20 km) et, si besoin, **Éviter les autoroutes**.
 3. La carte orange en haut donne **la station la moins chère du rayon** : elle est ouverte à cette heure, sans rupture du carburant, et son prix date de moins de 7 jours. La date de mise à jour est affichée à côté de chaque prix.
 4. Les stations écartées (rupture, fermeture, prix trop ancien) sont listées en bas avec la raison.
@@ -12,7 +12,7 @@
 ## 2. Carte de France
 Menu **Carte des stations** : toutes les stations, colorées du moins cher (rouge foncé) au plus cher (gris). Un cercle vide signale un prix de plus de 7 jours. Zoomez avec la molette, les boutons + / − ou le clavier (flèches, + et −). La liste « Les moins chères dans la vue » se met à jour quand vous déplacez la carte.
 
-## 3. Cockpit flotte (gestionnaires)
+## 3. Tableau de bord flotte (gestionnaires)
 - **Historique et prévision** : prix moyen jour par jour dans votre département, puis la prévision à 7 jours en pointillés. La zone colorée est la marge d'erreur habituelle du modèle. Le bouton « Voir les valeurs en tableau » donne les chiffres exacts.
 - **Simulateur d'économies** : indiquez le nombre de véhicules, les litres par véhicule et la part des pleins faits sur autoroute. L'économie est calculée avec l'écart de prix réellement mesuré entre autoroute et route. C'est une estimation, pas une garantie.
 - **Alertes et rapports reçus** : tout ce que Routalis ou l'assistant vous a envoyé, avec le nom de la personne qui l'a validé.

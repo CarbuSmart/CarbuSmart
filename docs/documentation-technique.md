@@ -81,6 +81,9 @@ Cloisonnement : `entreprise_id` vient du jeton (attribut Keycloak modifiable par
 | Carte sans fond de plan externe (contours des départements) | Aucune requête vers un service tiers, pas de bandeau cookies. |
 | Pied de menu « Connecté : … / Se déconnecter » | Gestion des accès Keycloak. |
 
+### Charte 2026 (design system « CarbuSmart »)
+L'interface applique la nouvelle charte du design system CarbuSmart (maquettes Claude Design, décembre 2026) : thème clair uniquement, police Inter, couleur d'accent #C2410C, rayons de 4, 6 et 8 px, pas de bordure décorative, menu latéral clair avec barre d'accent sur l'entrée active, barre de navigation en bas sur mobile (sous 860 px). Les jetons sont définis en tête de `plateforme/web/src/styles.css`. La palette de la carte va de l'orange foncé (moins cher) au gris (plus cher). Les écrans prévus par les maquettes mais pas encore codés (portefeuille, recommandations, administration, profils) restent à développer.
+
 ## 9. Exploitation
 - Santé : `GET /api/sante` (plateforme), `/carbusmart/sante` (agents, réseau interne).
 - Suivi : `SELECT * FROM journal_collecte ORDER BY debut DESC LIMIT 20;` ; coût IA : `SELECT date_trunc('day', appele_le), sum(cout_eur) FROM mastra.cout_appel GROUP BY 1;`
