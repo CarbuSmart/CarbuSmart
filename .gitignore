@@ -1,0 +1,15 @@
+# Environnement et secrets
+.env
+
+# Données volumineuses et logs
+*.csv
+*.xlsx
+!docs/dico_donnees.xlsx
+*.xml
+*.zip
+*.log
+
+# Caches Python et Jupyter
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
