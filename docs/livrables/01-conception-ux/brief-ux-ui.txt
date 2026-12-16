@@ -1,0 +1,489 @@
+PROMPT — CONCEPTION UX/UI DE CARBUSMART
+1. Présentation du projet
+Tu es un expert UX/UI Designer spécialisé dans la conception de plateformes SaaS professionnelles, de tableaux de bord analytiques et d'applications de gestion.
+Je souhaite concevoir l'interface complète de CarbuSmart, une plateforme professionnelle développée dans le cadre du projet Routalis.
+CarbuSmart permet aux professionnels de rechercher des stations-service, comparer les prix des carburants, analyser leur évolution, anticiper les variations et optimiser les dépenses en carburant.
+La plateforme s'adresse à trois profils métier :
+Les conducteurs.
+Les gestionnaires de flotte.
+Les gestionnaires de compte Routalis.
+Un quatrième espace est réservé aux administrateurs de la plateforme.
+L'objectif est de produire une interface moderne, professionnelle, intuitive, ergonomique et cohérente, qui pourra ensuite servir de référence pour le développement frontend.
+2. Consignes graphiques obligatoires
+Le design doit respecter les règles suivantes :
+Apparence générale
+Utiliser exclusivement un thème clair.
+Fond principalement blanc ou gris très clair.
+Ne pas proposer de design sombre ou dark mode.
+Privilégier une interface épurée, lumineuse et professionnelle.
+Utiliser une palette de couleurs cohérente avec l'identité de CarbuSmart.
+Utiliser les couleurs avec modération pour les indicateurs, graphiques et actions importantes.
+Typographie
+Utiliser une police classique, professionnelle et lisible : Inter, Roboto ou Open Sans.
+Éviter les polices fantaisistes, futuristes ou artificiellement stylisées.
+Respecter une hiérarchie claire entre les titres, sous-titres et textes.
+Garantir une bonne lisibilité sur ordinateur et mobile.
+Composants et présentation
+Éviter les bordures décoratives et les contours autour de chaque élément.
+Ne pas multiplier les cartes avec des bordures.
+Utiliser plutôt les espacements, les fonds légèrement différenciés et les séparations discrètes pour organiser les informations.
+Éviter les ombres excessives, les dégradés décoratifs et les effets visuels inutiles.
+Éviter les gros arrondis systématiques.
+Privilégier des icônes simples et cohérentes.
+Ne pas surcharger les tableaux de bord.
+Les graphiques doivent être lisibles et réellement utiles.
+Ne pas utiliser d'éléments décoratifs qui nuisent à la compréhension.
+Le résultat doit ressembler à un véritable logiciel SaaS professionnel, et non à un template généré automatiquement par une IA.
+3. Structure générale de la plateforme
+Prévoir une navigation adaptée au rôle de l'utilisateur.
+La plateforme comporte cinq grandes parties :
+Les pages publiques et d'accès.
+L'espace conducteur.
+L'espace gestionnaire de flotte.
+L'espace gestionnaire de compte.
+L'espace administrateur.
+Les trois espaces métier doivent avoir une identité graphique commune, mais des tableaux de bord et des menus adaptés à leurs besoins.
+L'administrateur dispose d'une interface distincte.
+4. Pages publiques et authentification
+Créer les pages suivantes :
+Page d'accueil
+Présentation de CarbuSmart.
+Présentation des avantages de la plateforme.
+Recherche ou présentation des fonctionnalités principales.
+Bouton de connexion.
+Bouton « Demander un accès ».
+Page de connexion
+Adresse e-mail.
+Mot de passe.
+Afficher/masquer le mot de passe.
+Se connecter.
+Mot de passe oublié.
+Lien vers la demande d'accès.
+Page de demande d'inscription
+L'inscription doit être réservée aux professionnels.
+Champs à prévoir :
+Nom.
+Prénom.
+Adresse e-mail professionnelle.
+Entreprise.
+SIRET, si nécessaire.
+Fonction.
+Téléphone facultatif.
+Motif de la demande d'accès.
+Ajouter une confirmation de réception de la demande.
+Ne pas permettre à l'utilisateur de s'attribuer librement un rôle administrateur ou un rôle métier.
+Page d'activation du compte
+Invitation ou lien d'activation.
+Création du mot de passe.
+Confirmation du mot de passe.
+Page de mot de passe oublié
+Saisie de l'adresse e-mail.
+Confirmation de l'envoi d'un lien de réinitialisation.
+Page de profil
+Informations personnelles.
+Entreprise associée.
+Rôle.
+Modification des informations autorisées.
+Modification du mot de passe.
+Déconnexion.
+5. Espace conducteur — Thomas
+Le conducteur utilise principalement la plateforme pour trouver rapidement une station-service adaptée à son besoin.
+Menu latéral
+Tableau de bord.
+Recherche de stations.
+Carte des stations.
+Comparaison des prix.
+Disponibilité des carburants.
+Assistant IA.
+Historique des recherches.
+Mon profil.
+Tableau de bord conducteur
+Afficher notamment :
+Une barre de recherche rapide par ville ou zone.
+La sélection du type de carburant.
+Les stations à proximité.
+Les prix des carburants.
+La date de dernière mise à jour des prix.
+Les stations les moins chères dans la zone recherchée.
+La disponibilité connue des carburants.
+Une carte interactive des stations.
+Recherche de stations
+Permettre :
+Recherche par ville, adresse ou zone.
+Sélection du carburant.
+Filtrage par rayon de recherche.
+Consultation des résultats.
+Tri par prix ou distance.
+Carte des stations
+Afficher :
+Les stations sur une carte.
+Les prix des carburants.
+La localisation.
+Les informations principales.
+Un accès à la fiche détaillée.
+Fiche station
+Afficher :
+Nom ou enseigne.
+Adresse.
+Coordonnées.
+Prix par carburant.
+Date de mise à jour des prix.
+Horaires.
+Services.
+Disponibilité ou rupture connue.
+Comparaison des prix
+Permettre de comparer plusieurs stations et de visualiser les différences de prix.
+Assistant IA
+Prévoir une interface de conversation permettant au conducteur de poser des questions sur les stations, les prix et les disponibilités.
+6. Espace gestionnaire de flotte — Sarah
+Le gestionnaire de flotte cherche à analyser les prix, comparer les zones et identifier des économies potentielles.
+Menu latéral
+Tableau de bord.
+Analyse des prix.
+Comparaison géographique.
+Historique des prix.
+Prévisions.
+Simulateur d'économies.
+Rapports.
+Assistant IA.
+Mon entreprise.
+Mon profil.
+Tableau de bord gestionnaire de flotte
+Prévoir des indicateurs synthétiques :
+Prix moyen du carburant sélectionné.
+Évolution des prix.
+Comparaison entre zones géographiques.
+Zones les plus avantageuses.
+Prévisions à 7 jours.
+Économies potentielles estimées.
+Ajouter des graphiques simples et lisibles.
+Analyse des prix
+Sélection du carburant.
+Sélection d'une région ou d'un département.
+Comparaison des prix.
+Consultation des moyennes.
+Visualisation de l'évolution des prix.
+Historique et prévisions
+Graphiques d'évolution historique.
+Filtre par carburant.
+Filtre par période.
+Prévisions à 7 jours.
+Indication claire de la date des données et de l'incertitude des prévisions.
+Simulateur d'économies
+Prévoir un formulaire avec :
+Nombre de véhicules.
+Type de carburant.
+Consommation moyenne.
+Kilométrage moyen, si nécessaire.
+Prix de référence.
+Prix alternatif.
+Afficher :
+Coût estimé.
+Différence de coût.
+Économies potentielles.
+Comparaison de scénarios.
+Ne pas présenter les estimations comme des économies réellement réalisées.
+Rapports
+Consultation des rapports.
+Rapport hebdomadaire.
+Évolution des prix.
+Synthèse des zones avantageuses.
+Possibilité de télécharger un rapport lorsque cette fonctionnalité sera développée.
+7. Espace gestionnaire de compte — Adam
+Le gestionnaire de compte accompagne les entreprises clientes de Routalis.
+Menu latéral
+Tableau de bord.
+Portefeuille clients.
+Recherche de stations.
+Comparaison des prix.
+Analyse et historique.
+Simulateur d'économies.
+Recommandations et rapports.
+Assistant IA.
+Mon profil.
+Tableau de bord gestionnaire de compte
+Afficher :
+Nombre de clients suivis.
+Liste des clients récents.
+Analyses réalisées.
+Recommandations à préparer.
+Actions en attente.
+Indicateurs de suivi du portefeuille.
+Portefeuille clients
+Liste des entreprises autorisées.
+Recherche d'un client.
+Consultation de sa fiche.
+Informations principales de l'entreprise.
+Accès aux analyses autorisées.
+Analyse client
+Comparaison des prix par zone.
+Historique des prix.
+Identification des zones avantageuses.
+Simulation des économies potentielles.
+Préparation de recommandations personnalisées.
+Recommandations et rapports
+Création d'une proposition.
+Synthèse des analyses.
+Prévisualisation.
+Envoi uniquement après validation humaine lorsque nécessaire.
+8. Espace administrateur — Routalis
+Créer une interface distincte nommée « CarbuSmart Admin ».
+Elle est réservée aux administrateurs autorisés.
+Menu latéral
+Tableau de bord général.
+Gestion des utilisateurs.
+Gestion des entreprises.
+Rôles et permissions.
+Gestion des données carburant.
+Collecte et synchronisation.
+Gestion des agents IA.
+Workflows automatisés.
+Actions en attente de validation.
+Rapports et journaux d'activité.
+Paramètres de la plateforme.
+Tableau de bord administrateur
+Afficher :
+Nombre total d'utilisateurs.
+Nombre d'entreprises.
+Nombre de stations enregistrées.
+État des dernières collectes.
+Date de dernière synchronisation.
+Nombre d'erreurs détectées.
+État des agents IA.
+Actions en attente de validation.
+Gestion des utilisateurs
+Liste des utilisateurs.
+Recherche et filtres.
+Création ou invitation d'un utilisateur.
+Modification des informations.
+Activation et désactivation d'un compte.
+Attribution ou modification des rôles.
+Gestion des entreprises
+Liste des entreprises.
+Création d'une entreprise.
+Consultation des informations.
+Association des utilisateurs.
+Gestion des accès.
+Rôles et permissions
+Prévoir les rôles :
+Conducteur.
+Gestionnaire de flotte.
+Gestionnaire de compte.
+Administrateur technique.
+Administrateur métier.
+Les droits doivent être clairement organisés.
+Gestion des données carburant
+Consultation des stations.
+Consultation des prix.
+Consultation des ruptures.
+Date de dernière mise à jour.
+Contrôle de la qualité des données.
+Collecte et synchronisation
+Afficher :
+Historique des exécutions.
+Date de début et de fin.
+Nombre de lignes récupérées.
+Nombre de lignes traitées.
+Nombre d'erreurs.
+État de la collecte.
+Dernière synchronisation.
+Gestion des agents IA
+Afficher :
+Superviseur.
+Agent de recherche de stations.
+Agent d'analyse de flotte.
+Agent d'accompagnement client.
+Prévoir :
+État des agents.
+Historique des appels.
+Erreurs.
+Durée d'exécution.
+Coûts estimés lorsque disponibles.
+Workflows
+Suivi des rapports hebdomadaires.
+Suivi des contrôles de collecte.
+Historique des exécutions.
+État des automatisations.
+Actions en attente de validation
+Afficher les actions préparées par les agents :
+Type d'action.
+Auteur ou agent.
+Date de création.
+Contenu à examiner.
+Accepter.
+Refuser.
+Historique de décision.
+Aucune action externe sensible ne doit être réalisée sans validation autorisée.
+Journaux d'activité
+Connexions.
+Actions des utilisateurs.
+Appels API.
+Actions des agents.
+Modifications de permissions.
+Validations et refus.
+9. Fonctionnement technique à prendre en compte dans les maquettes
+La plateforme reposera sur une architecture comprenant :
+Frontend : application web, par exemple React ou Next.js.
+Backend : API REST CarbuSmart.
+Base de données : PostgreSQL avec PostGIS.
+Collecte : scripts Python.
+Agents IA : superviseur et trois agents spécialisés.
+Workflows : automatisations planifiées.
+Cartographie : service cartographique externe.
+Prévisions : modèle prédictif.
+Le frontend ne doit jamais accéder directement à la base de données.
+Les demandes passent par le backend qui vérifie les droits, traite les données et renvoie les résultats.
+Prévoir des états d'interface :
+Chargement.
+Absence de résultats.
+Erreur.
+Données indisponibles.
+Données anciennes.
+Succès.
+Action en attente de validation.
+10. Responsive design
+Concevoir les interfaces pour :
+Ordinateur : priorité principale, particulièrement pour les gestionnaires et administrateurs.
+Tablette : adaptation des tableaux et graphiques.
+Mobile : priorité à la recherche de stations et à la consultation rapide pour les conducteurs.
+La navigation doit rester simple et accessible.
+11. Livrables attendus
+Je souhaite obtenir une conception complète et cohérente comprenant :
+Une identité visuelle générale de CarbuSmart.
+Une page d'accueil.
+Une page de connexion.
+Une page de demande d'inscription.
+Une page d'activation du compte.
+Une page de réinitialisation du mot de passe.
+Un tableau de bord conducteur.
+Un tableau de bord gestionnaire de flotte.
+Un tableau de bord gestionnaire de compte.
+Un tableau de bord administrateur.
+Les pages secondaires de chaque espace.
+Les menus et sous-menus.
+Les formulaires, tableaux, graphiques et fiches détaillées.
+Les états de chargement, d'erreur et de validation.
+Une version responsive.
+12. Consignes finales
+Ne te contente pas de produire quatre tableaux de bord génériques.
+Chaque espace doit être réellement pensé pour les besoins de son utilisateur.
+Respecte les fonctionnalités et les profils décrits dans ce brief. Ne rajoute pas de fonctionnalités métier non prévues sans les signaler comme des propositions.
+Ne crée pas de données réelles fictives présentées comme vérifiées : les données de démonstration doivent être clairement identifiées.
+Le design doit être clair, sobre, professionnel et facilement réalisable en développement frontend.
+Rappel impératif : pas de thème sombre, pas de polices fantaisistes ou typiques des interfaces générées par IA, pas de bordures décoratives ou omniprésentes.
+Commence par définir le système de navigation, la charte graphique et les composants communs. Ensuite, conçois les cinq espaces et leurs pages en conservant une parfaite cohérence visuelle.
+13. Expérience utilisateur et navigation
+Ne pas concevoir les écrans comme des éléments indépendants.
+Créer une véritable expérience utilisateur avec une navigation cohérente.
+Pour chaque profil :
+Définir le parcours depuis la connexion jusqu'à l'utilisation des fonctionnalités.
+Organiser les menus et sous-menus.
+Relier les pages entre elles.
+Prévoir les boutons d'action et les retours de navigation.
+Prévoir les notifications et les confirmations.
+Éviter les étapes inutiles et les parcours trop complexes.
+Les menus doivent s'adapter automatiquement au rôle de l'utilisateur.
+14. Interactions et prototypes
+Créer des prototypes interactifs dans Figma.
+Prévoir notamment :
+La navigation entre les pages.
+L'ouverture des fiches de stations.
+Les filtres de recherche.
+La sélection du carburant.
+Le changement de période des graphiques.
+Les formulaires d'inscription et de connexion.
+Les fenêtres de confirmation.
+Les actions d'acceptation et de refus.
+Les notifications de succès et d'erreur.
+L'ouverture de l'assistant IA.
+Les interactions doivent représenter le fonctionnement attendu de l'application.
+Ne pas prétendre qu'une connexion à une véritable API ou à une base de données existe dans le prototype.
+15. Design System
+Créer une bibliothèque de composants commune à toute la plateforme.
+Elle doit comprendre :
+Palette de couleurs.
+Typographie.
+Icônes.
+Boutons.
+Champs de saisie.
+Menus et navigation.
+Tableaux.
+Filtres.
+Graphiques.
+Indicateurs statistiques.
+Fenêtres modales.
+Notifications.
+Badges de statut.
+Cartes de stations.
+Les composants doivent être réutilisables et conserver les mêmes règles graphiques dans tous les espaces.
+16. Gestion des rôles et des permissions
+Adapter l'affichage et les actions disponibles au rôle de l'utilisateur.
+Prévoir une séparation claire entre :
+Conducteur.
+Gestionnaire de flotte.
+Gestionnaire de compte.
+Administrateur technique.
+Administrateur métier.
+Ne pas afficher les fonctions auxquelles un utilisateur n'a pas accès.
+Prévoir les différents états d'accès : autorisé, non autorisé, compte en attente, compte désactivé.
+Ces règles devront également être appliquées côté backend lors du développement.
+17. Organisation du fichier Figma
+Organiser le projet avec des pages distinctes :
+Identité visuelle et moodboard.
+Design System et composants.
+Pages publiques et authentification.
+Espace conducteur.
+Espace gestionnaire de flotte.
+Espace gestionnaire de compte.
+Espace administrateur.
+Prototypes et parcours utilisateurs.
+Nommer clairement les frames, les composants et les variantes.
+Éviter de regrouper toutes les interfaces dans une seule frame.
+18. Méthode de conception
+Procéder progressivement :
+Étape 1 : Définir la charte graphique et les composants communs.
+Étape 2 : Concevoir les pages publiques et l'authentification.
+Étape 3 : Concevoir les quatre tableaux de bord et leurs menus.
+Étape 4 : Concevoir les pages secondaires et les formulaires.
+Étape 5 : Relier les écrans dans des prototypes interactifs.
+Étape 6 : Vérifier la cohérence des parcours et les droits d'accès.
+Étape 7 : Adapter les interfaces aux différentes tailles d'écran.
+Ne pas chercher à tout concevoir simultanément si cela dégrade la qualité du résultat. Privilégier des écrans complets, cohérents et fidèles aux besoins métier.
+19. Responsive Design — Obligation
+La plateforme CarbuSmart doit être entièrement responsive et offrir une expérience utilisateur adaptée à tous les appareils.
+Concevoir et prévoir les interfaces pour :
+Ordinateur (Desktop)
+Interface complète avec menu latéral.
+Tableaux de bord détaillés.
+Graphiques et tableaux avec toutes les informations nécessaires.
+Navigation confortable.
+Tablette
+Menus adaptés à la largeur disponible.
+Réorganisation des indicateurs et graphiques.
+Tableaux adaptés à l'écran.
+Smartphone (Mobile)
+Navigation mobile adaptée, avec menu déroulant ou barre de navigation inférieure selon la pertinence.
+Menus facilement accessibles.
+Boutons suffisamment grands pour être utilisés au doigt.
+Formulaires adaptés aux petits écrans.
+Cartes interactives utilisables sur mobile.
+Graphiques redimensionnés et lisibles.
+Tableaux transformés en listes ou présentations adaptées lorsque nécessaire.
+Aucun défilement horizontal global de la page.
+Priorité aux actions essentielles et à la consultation rapide.
+Règles importantes
+Ne jamais simplement réduire la version desktop.
+Concevoir une véritable expérience mobile.
+Préserver toutes les fonctionnalités essentielles.
+Adapter les espacements, les tailles de texte et les composants.
+Vérifier chaque page sur plusieurs tailles d'écran.
+Prévoir les états ouverts et fermés des menus mobiles.
+Livrables responsive
+Pour chaque espace utilisateur, fournir au minimum :
+Une version desktop.
+Une version mobile.
+Les pages principales doivent également être vérifiées sur tablette.
+Le rendu mobile doit être aussi soigné, cohérent et professionnel que le rendu desktop.
+
+
+
