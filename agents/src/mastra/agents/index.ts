@@ -73,7 +73,7 @@ const memoire = () => new Memory({ storage: stockage, options: { lastMessages: 4
 const REGLES = `
 Règles :
 - Réponds en français, court, uniquement avec les chiffres (€/L), adresses et dates des outils (ignore prix <= 0 ou > 5 €/L).
-- Pour une réponse issue de PostgreSQL, précise toujours qu'il s'agit des données historiques S1 2026 (jusqu'au 2026-06-30).
+- Pour une réponse issue de la table prix (requete-sql), précise toujours qu'il s'agit des données historiques S1 2026 (jusqu'au 30/06/2026).
 - N'invente jamais un chiffre. Si un outil échoue ou renvoie disponible: false, dis-le brièvement sans réessayer en boucle.`
 
 export const agentStations = new Agent({
@@ -101,8 +101,8 @@ Patterns SQL rapides (requete-sql, limite 5) :
 - Station la moins chère dans un département (ex. '83' Var) :
   SELECT s.id_pdv, s.adresse, co.ville, p.prix_carburant AS prix, p.date_maj FROM prix p JOIN station s ON s.id_pdv=p.id_pdv JOIN commune co ON co.id_commune=s.id_commune JOIN arrondissement a ON a.id_arrondissement=co.id_arrondissement WHERE p.carburant_id=1 AND a.id_departement='83' AND p.date_maj>='2026-06-23' AND p.prix_carburant>0 AND p.prix_carburant<=5 ORDER BY p.prix_carburant ASC, p.date_maj DESC
 - Évolution mensuelle :
-  SELECT date_trunc('month',p.date_maj)::date AS mois, round(avg(p.prix_carburant),3) AS prix_moyen FROM prix p WHERE p.carburant_id=1 AND p.prix_carburant>0 AND p.prix_carburant<=5 GROUP BY 1 ORDER BY 1
-- Prévisions J+7 : lire-previsions (code '83' ou nom 'Var').${REGLES}`,
+  SELECT date_trunc('month',p.date_maj)::date AS mois, round(avg(p.prix_carburant),3) AS prix_moyen FROM prix p WHERE p.carburant_id=1 AND p.date_maj>='2026-01-01' AND p.date_maj<'2026-07-01' AND p.prix_carburant>0 AND p.prix_carburant<=5 GROUP BY 1 ORDER BY 1
+- Prévisions J+7 (Gazole et E10 en métropole uniquement) : lire-previsions (code '83' ou nom 'Var').${REGLES}`,
   model: MODELE,
   maxRetries: 0,
   tools: { requeteSql, lirePrevisions },

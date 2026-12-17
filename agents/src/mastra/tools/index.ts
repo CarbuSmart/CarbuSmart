@@ -543,6 +543,16 @@ export const lirePrevisions = createTool({
         previsions: [],
       }
     }
+    if (carb !== 'Gazole' && carb !== 'E10') {
+      return {
+        disponible: false,
+        departement: dep,
+        carburant: carb,
+        raison: `Aucune prévision pour le ${carb} : prevision_prix ne couvre que Gazole et E10 à J+7 en métropole.`,
+        dateCalcul: null,
+        previsions: [],
+      }
+    }
     if (!estBaseConfiguree()) {
       console.error('[lire-previsions] READER_DATABASE_URL absente ou vide : prévisions PostgreSQL indisponibles.')
       return {

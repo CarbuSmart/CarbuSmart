@@ -31,9 +31,11 @@ export function nettoyerErreurPg(err: unknown): { code?: string; message: string
 export function messageErreurPg(err: unknown): string {
   const { code, message } = nettoyerErreurPg(err)
   if (code === '42P01') return 'Table analytique absente dans la base PostgreSQL (42P01).'
+  if (code === '42703') return 'Colonne inexistante dans la requête SQL (42703).'
+  if (code === '42601') return 'Syntaxe SQL invalide (42601).'
   if (code === '42501') return 'Droits insuffisants sur la base PostgreSQL (42501).'
   if (code === '57014' || /timeout|timed out/i.test(message)) {
-    return 'Délai de requête PostgreSQL dépassé.'
+    return 'Délai de requête PostgreSQL dépassé (57014).'
   }
   if (code === 'ECONNREFUSED' || code === 'ENOTFOUND' || code === 'ETIMEDOUT' || /connect/i.test(message)) {
     return 'Base PostgreSQL injoignable pour le moment.'
@@ -76,6 +78,7 @@ export function verifierSelect(sql: string): string {
     .trim()
     .replace(/;\s*$/, '')
   if (propre.includes(';')) throw new RequeteRefusee('Une seule requête à la fois.')
+  if (/\$\$|\bu&"/i.test(propre)) throw new RequeteRefusee('Syntaxe SQL non autorisée.')
   if (!/^(select|with)\b/i.test(propre)) throw new RequeteRefusee('Seules les requêtes SELECT sont autorisées.')
   if (INTERDITS.test(propre.replace(/'(?:[^']|'')*'/g, "''"))) {
     throw new RequeteRefusee('Mot-clé interdit dans une requête de lecture.')

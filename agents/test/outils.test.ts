@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { RequestContext } from '@mastra/core/request-context'
-import { nettoyerErreurPg, normaliserUrlPg, RequeteRefusee, verifierSelect } from '../src/mastra/lib/db'
+import { messageErreurPg, nettoyerErreurPg, normaliserUrlPg, RequeteRefusee, verifierSelect } from '../src/mastra/lib/db'
 import { geocoderAdresse, lirePrevisions, prixTempsReel, requeteSql, stationsProches, tousLesOutils } from '../src/mastra/tools'
 
 const ctx = () => {
@@ -32,10 +32,23 @@ test('db.ts normalise postgresql+psycopg://, masque les secrets et bloque le SQL
   assert.doesNotMatch(nettoye.message, /monSecret|abc/)
   assert.match(nettoye.message, /postgresql:\/\/\*\*\*/)
 
-  for (const sql of ['DELETE FROM prix', 'SELECT 1; DROP TABLE prix', 'select * from flotte', 'select pg_sleep(5)']) {
+  for (const sql of [
+    'DELETE FROM prix',
+    'SELECT 1; DROP TABLE prix',
+    'select * from flotte',
+    'select pg_sleep(5)',
+    'select $$x$$',
+    'select * from U&"fl\\006Ftte"',
+  ]) {
     assert.throws(() => verifierSelect(sql), RequeteRefusee, sql)
   }
   assert.equal(verifierSelect('SELECT count(*) FROM station'), 'SELECT count(*) FROM station')
+
+  assert.match(messageErreurPg({ code: '42703', message: 'column x does not exist' }), /42703/)
+  assert.match(messageErreurPg({ code: '42P01', message: 'relation missing' }), /42P01/)
+  assert.match(messageErreurPg({ code: '42501', message: 'permission denied' }), /42501/)
+  assert.match(messageErreurPg({ code: '57014', message: 'statement timeout' }), /57014/)
+  assert.match(messageErreurPg({ code: 'ECONNREFUSED', message: 'connect ECONNREFUSED' }), /injoignable/)
 })
 
 test('geocoder-adresse interroge API_ADRESSE_URL et gère les erreurs proprement', async () => {
@@ -191,6 +204,10 @@ test('requete-sql et lire-previsions se dégradent gracieusement sans READER_DAT
     const sqlSansDb: any = await requeteSql.execute!({ sql: 'SELECT count(*) FROM station', limite: null }, ctx())
     assert.equal(sqlSansDb.disponible, false)
     assert.ok(sqlSansDb.raison)
+
+    const prevSp98: any = await lirePrevisions.execute!({ departement: '83', carburant: 'SP98' }, ctx())
+    assert.equal(prevSp98.disponible, false)
+    assert.match(prevSp98.raison, /Gazole et E10/)
 
     const prevSansDb: any = await lirePrevisions.execute!({ departement: '83', carburant: null }, ctx())
     assert.equal(prevSansDb.disponible, false)
