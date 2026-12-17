@@ -132,6 +132,13 @@ def test_api_injoignable_trace_echec(db):
     assert statut == "ECHEC" and "injoignable" in j["message_erreur"] and j["duree_ms"] is not None
 
 
+def test_payload_vide_marque_echec(db):
+    id_, statut = ca.executer(DSN, session=FauxHttp([(200, {"results": []})]), pause=lambda s: None)
+    j = journal(db, id_)
+    assert statut == "ECHEC" and j["statut"] == "ECHEC"
+    assert j["lignes_recues"] == 0 and "vide" in (j["message_erreur"] or "")
+
+
 def test_rupture_puis_retour(db):
     rup = [{"@nom": "SP98", "@id": "6", "@debut": "2026-12-15 07:00:00", "@fin": "", "@type": "temporaire"}]
     ca.executer(DSN, session=FauxHttp([(200, [station(99000001, prix=P1, rupture=rup)])]), pause=lambda s: None)

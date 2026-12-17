@@ -14,7 +14,7 @@ process.env.GEOCODAGE_URL = 'http://127.0.0.1:9' // force le repli sur la base (
 process.env.WEB_DIST = 'aucun'
 
 import { creerModule } from '../src/app'
-import { classer, valider } from '../src/stations'
+import { classer, RechercheZ, valider } from '../src/stations'
 import { simuler, SimulateurZ } from '../src/analyse'
 import { entrepriseAutorisee } from '../src/auth'
 
@@ -103,9 +103,13 @@ describe('Stations', () => {
     assert.equal(m.prix, 1.616) // valeur vérifiée en SQL sur l'extrait du 31/01/2026
     for (const s of r.body.stations.filter((s: any) => !s.raisonExclusion)) assert.ok(s.prix >= m.prix)
   })
-  it('paramètres invalides refusés', async () => {
+  it('paramètres invalides refusés et DROM (971–976) acceptés', async () => {
     await request(srv).get('/api/stations?lat=10&lon=200').set(auth('conducteur')).expect(400)
     await request(srv).get('/api/stations?adresse=Toulon&carburant=Kerosene').set(auth('conducteur')).expect(400)
+    assert.equal(valider(RechercheZ, { lat: -20.88, lon: 55.45 }).lat, -20.88) // La Réunion (974)
+    assert.equal(valider(RechercheZ, { lat: 16.25, lon: -61.55 }).lon, -61.55) // Guadeloupe (971)
+    assert.equal(valider(RechercheZ, { lat: 4.94, lon: -52.33 }).lat, 4.94) // Guyane (973)
+    assert.equal(valider(RechercheZ, { lat: -12.78, lon: 45.23 }).lon, 45.23) // Mayotte (976)
   })
   it('fiche station et points de la carte', async () => {
     const r = await request(srv).get('/api/stations/carte?carburant=SP98').set(auth('conducteur')).expect(200)
@@ -133,7 +137,12 @@ describe('Analyse', () => {
     const r = await request(srv).post('/api/simulateur').set(auth('gestionnaire1'))
       .send({ vehicules: 10, litresParVehicule: 2000, partAutoroute: 30, objectifAutoroute: 5 }).expect(201)
     assert.equal(r.body.litresDeplaces, 5000)
+    assert.equal(r.body.fallbackNational, false)
     assert.ok(Math.abs(r.body.economieAnnuelleEur - 5000 * Math.max(0, r.body.ecartEurL)) <= 3)
+    const paris = await request(srv).post('/api/simulateur').set(auth('gestionnaire1'))
+      .send({ vehicules: 10, litresParVehicule: 2000, partAutoroute: 30, objectifAutoroute: 5, departement: '75' }).expect(201)
+    assert.equal(paris.body.fallbackNational, true)
+    assert.match(paris.body.avertissement, /moyenne nationale/)
     await request(srv).post('/api/simulateur').set(auth('gestionnaire1')).send({ vehicules: 0, litresParVehicule: 1, partAutoroute: 1 }).expect(400)
     const s = valider(SimulateurZ, { vehicules: 2, litresParVehicule: 1000, partAutoroute: 50, objectifAutoroute: 10 })
     assert.equal(simuler(s, -0.1).economieAnnuelleEur, 0)

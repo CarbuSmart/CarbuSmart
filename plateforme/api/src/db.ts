@@ -27,7 +27,30 @@ export const CARBURANTS = ['Gazole', 'SP95', 'E85', 'GPLc', 'E10', 'SP98'] as co
 export type Carburant = (typeof CARBURANTS)[number]
 export const ID_CARBURANT: Record<Carburant, number> = { Gazole: 1, SP95: 2, E85: 3, GPLc: 4, E10: 5, SP98: 6 }
 
-/** Instant de référence : maintenant, ou DATE_REFERENCE pour la démonstration sur l'extrait de janvier 2026. */
-export function instantReference(): string {
-  return process.env.DATE_REFERENCE ?? new Date().toLocaleString('sv-SE', { timeZone: 'Europe/Paris' }).slice(0, 16)
+function formaterInstantParis(d: Date): string {
+  return d.toLocaleString('sv-SE', { timeZone: 'Europe/Paris' }).slice(0, 16)
+}
+
+/** Instant de référence : DATE_REFERENCE, sinon dernier SUCCES de journal_collecte, sinon horloge courante. */
+export async function instantReference(db?: Pick<Db, 'lire'>): Promise<string> {
+  if (process.env.DATE_REFERENCE) return process.env.DATE_REFERENCE
+  if (db) {
+    try {
+      const rows = await db.lire<{ instant: Date | string | null }>(
+        `SELECT COALESCE(fin, debut) AS instant
+         FROM journal_collecte
+         WHERE statut = 'SUCCES'
+         ORDER BY debut DESC
+         LIMIT 1`,
+      )
+      const val = rows[0]?.instant
+      if (val) {
+        const d = val instanceof Date ? val : new Date(val)
+        if (!Number.isNaN(d.getTime())) return formaterInstantParis(d)
+      }
+    } catch {
+      // Repli propre si journal_collecte est absente ou la base indisponible
+    }
+  }
+  return formaterInstantParis(new Date())
 }

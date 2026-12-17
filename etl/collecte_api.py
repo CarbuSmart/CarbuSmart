@@ -61,6 +61,8 @@ class Bilan:
     erreurs: list[str] = field(default_factory=list)
 
     def statut(self) -> str:
+        if self.lignes_recues == 0:
+            return "ECHEC"
         return "PARTIEL" if (self.lignes_en_erreur or self.stations_inconnues) else "SUCCES"
 
     def message(self) -> str | None:
@@ -320,8 +322,11 @@ def executer(dsn: str, url: str = URL_PAR_DEFAUT, timeout: float = 60, max_tenta
                 statut, message = "IGNOREE", "une autre collecte est déjà en cours"
             else:
                 donnees = telecharger(url, timeout, max_tentatives, bilan, session, pause)
-                traiter(conn, donnees, id_journal, bilan)
-                statut, message = bilan.statut(), bilan.message()
+                if not donnees:
+                    statut, message = "ECHEC", "aucune station reçue de l'API (payload vide)"
+                else:
+                    traiter(conn, donnees, id_journal, bilan)
+                    statut, message = bilan.statut(), bilan.message()
         except Exception as exc:  # noqa: BLE001 - toute erreur est tracée, jamais propagée
             statut, message = "ECHEC", f"{exc.__class__.__name__}: {exc}"
             log.exception("Collecte en échec")

@@ -22,12 +22,12 @@ export class SanteController {
   /** Configuration publique de l'interface (aucun secret : client OIDC public avec PKCE). */
   @Public()
   @Get('config')
-  config() {
+  async config() {
     return {
       keycloakUrl: process.env.KEYCLOAK_PUBLIC_URL ?? process.env.KEYCLOAK_ISSUER?.replace(/\/realms\/.*$/, ''),
       realm: process.env.KEYCLOAK_REALM ?? 'carbusmart',
       clientId: process.env.KEYCLOAK_CLIENT_ID ?? 'carbusmart-web',
-      instant: instantReference(),
+      instant: await instantReference(this.db),
     }
   }
 

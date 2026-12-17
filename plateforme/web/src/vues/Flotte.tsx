@@ -116,8 +116,8 @@ export function VueFlotte({ u, entreprise }: { u: Utilisateur; entreprise?: numb
               <button className="btn p" type="submit" style={{ gridColumn: '1/-1', justifySelf: 'start' }}>Calculer</button>
             </form>
             <div className="res" aria-live="polite"><span className="small">Économie estimée</span><b>{res ? `${entier(res.economieAnnuelleEur)} € par an` : '—'}</b>
-              {res && <span className="small">{entier(res.litresDeplaces)} L déplacés × écart mesuré de {prix(res.ecartEurL)} €/L entre autoroute et route ({dep}) · {entier(res.economieParVehiculeEur)} € par véhicule</span>}</div>
-            <p className="small muted" style={{ margin: '10px 0 0' }}>Estimation à partir des derniers prix relevés, pas une garantie.</p>
+              {res && <span className="small">{entier(res.litresDeplaces)} L déplacés × écart mesuré de {prix(res.ecartEurL)} €/L entre autoroute et route ({res.fallbackNational ? `moyenne nationale, pas d’autoroute dans le ${dep}` : dep}) · {entier(res.economieParVehiculeEur)} € par véhicule</span>}</div>
+            <p className="small muted" style={{ margin: '10px 0 0' }}>{res?.avertissement ?? 'Estimation à partir des derniers prix relevés, pas une garantie.'}</p>
           </div>
           {flotte?.alertes && (
             <div className="panel"><h2>Alertes et rapports reçus</h2>

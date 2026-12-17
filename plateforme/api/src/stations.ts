@@ -10,9 +10,10 @@ export function valider<T extends z.ZodTypeAny>(schema: T, v: unknown): z.infer<
   return r.data
 }
 
-const RechercheZ = z.object({
-  lat: z.coerce.number().min(41).max(52).optional(),
-  lon: z.coerce.number().min(-6).max(10).optional(),
+export const RechercheZ = z.object({
+  // Bornes couvrant la France métropolitaine et les DROM (971–976)
+  lat: z.coerce.number().min(-22).max(52).optional(),
+  lon: z.coerce.number().min(-63).max(57).optional(),
   adresse: z.string().trim().min(2).max(120).optional(),
   rayon: z.coerce.number().min(1).max(50).default(10),
   carburant: CarburantZ.default('Gazole'),
@@ -109,7 +110,7 @@ export class StationsService {
 
   async autour(q: z.infer<typeof RechercheZ>) {
     const centre = q.adresse ? await this.geo.localiser(q.adresse) : { lat: q.lat!, lon: q.lon!, libelle: 'Ma position', source: 'navigateur' }
-    const instant = instantReference()
+    const instant = await instantReference(this.db)
     const rows = await this.db.lire(SQL_AUTOUR, [centre.lat, centre.lon, q.rayon, ID_CARBURANT[q.carburant], instant])
     const stations = classer(rows, instant, q.autoroute === 'exclure')
     const eligibles = stations.filter(s => !s.raisonExclusion)
@@ -130,14 +131,14 @@ export class StationsService {
               d.prix_carburant::float p, d.date_maj m
        FROM v_station s JOIN v_dernier_prix d ON d.id_pdv = s.id_pdv AND d.carburant_id = $1
        WHERE s.lat IS NOT NULL`, [ID_CARBURANT[carburant]])
-    const data = { carburant, instant: instantReference(), stations: rows }
+    const data = { carburant, instant: await instantReference(this.db), stations: rows }
     this.carte.set(carburant, { t: Date.now(), data })
     return data
   }
 
   async fiche(id: string) {
     if (!/^\d{6,9}$/.test(id)) throw new BadRequestException('identifiant de station invalide')
-    const instant = instantReference()
+    const instant = await instantReference(this.db)
     const [s] = await this.db.lire(`SELECT id_pdv::text id, adresse, ville, cp, type_implantation = 'A' autoroute, lat, lon FROM v_station WHERE id_pdv = $1`, [id])
     if (!s) throw new NotFoundException('station inconnue')
     const [prix, ruptures, horaires, services] = await Promise.all([

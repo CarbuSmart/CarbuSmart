@@ -94,10 +94,11 @@ export class AssistantController {
 
   @Post('workflows/rapport-hebdo')
   @Roles('charge_clientele')
-  rapport(@User() u: Utilisateur, @Body() b: unknown) {
+  async rapport(@User() u: Utilisateur, @Body() b: unknown) {
+    const defautSemaineFin = (await instantReference(this.db)).slice(0, 10)
     const { entrepriseId, semaineFin } = valider(z.object({
       entrepriseId: z.number().int().positive(),
-      semaineFin: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).default(instantReference().slice(0, 10)),
+      semaineFin: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).default(defautSemaineFin),
     }), b)
     return this.mastra.appeler('/carbusmart/workflows/rapportHebdo/demarrer', u, { entrepriseId, semaineFin })
   }

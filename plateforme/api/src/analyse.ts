@@ -40,7 +40,7 @@ export class AnalyseService {
   constructor(private readonly db: Db) {}
 
   async historique(q: z.infer<typeof HistoriqueZ>) {
-    const fin = instantReference().slice(0, 10)
+    const fin = (await instantReference(this.db)).slice(0, 10)
     const jours = await this.db.lire(
       `SELECT p.date_maj::date::text AS date, round(avg(p.prix_carburant)::numeric, 4)::float AS prix, count(*)::int AS releves
        FROM prix p JOIN v_station s USING (id_pdv)
@@ -68,15 +68,15 @@ export class AnalyseService {
     }
   }
 
-  async ecartAutoroute(departement: string, carburantId: number): Promise<number> {
+  async ecartAutoroute(departement: string, carburantId: number): Promise<{ ecart: number; fallbackNational: boolean }> {
     const [r] = await this.db.lire(
       `SELECT (avg(d.prix_carburant) FILTER (WHERE s.type_implantation = 'A') - avg(d.prix_carburant) FILTER (WHERE s.type_implantation <> 'A'))::float AS ecart
        FROM v_dernier_prix d JOIN v_station s USING (id_pdv) WHERE d.carburant_id = $1 AND s.id_departement = $2`, [carburantId, departement])
-    if (r?.ecart != null) return r.ecart
+    if (r?.ecart != null) return { ecart: r.ecart, fallbackNational: false }
     const [n] = await this.db.lire(
       `SELECT (avg(d.prix_carburant) FILTER (WHERE s.type_implantation = 'A') - avg(d.prix_carburant) FILTER (WHERE s.type_implantation <> 'A'))::float AS ecart
        FROM v_dernier_prix d JOIN v_station s USING (id_pdv) WHERE d.carburant_id = $1`, [carburantId])
-    return n?.ecart ?? 0
+    return { ecart: n?.ecart ?? 0, fallbackNational: true }
   }
 
   async flotte(entrepriseId: number) {
@@ -113,8 +113,15 @@ export class AnalyseController {
   @Post('simulateur')
   async simulateur(@Body() b: unknown) {
     const s = valider(SimulateurZ, b)
-    const ecart = await this.svc.ecartAutoroute(s.departement, ID_CARBURANT[s.carburant])
-    return { hypotheses: s, ...simuler(s, ecart), avertissement: 'Estimation à partir des prix relevés, pas une garantie.' }
+    const { ecart, fallbackNational } = await this.svc.ecartAutoroute(s.departement, ID_CARBURANT[s.carburant])
+    return {
+      hypotheses: s,
+      ...simuler(s, ecart),
+      fallbackNational,
+      avertissement: fallbackNational
+        ? `Aucune station autoroutière dans le département ${s.departement} : écart calculé sur la moyenne nationale (estimation, pas une garantie).`
+        : 'Estimation à partir des prix relevés, pas une garantie.',
+    }
   }
 
   /** Flotte du client connecté ; l'équipe Routalis peut consulter une entreprise précise (?entreprise=). */
