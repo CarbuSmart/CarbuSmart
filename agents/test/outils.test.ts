@@ -1,62 +1,144 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { RequestContext } from '@mastra/core/request-context'
-import { verifierSelect, RequeteRefusee } from '../src/mastra/lib/db'
-import { requeteSql, stationsProches, lirePrevisions, lireFlotte, preparerAlerte, geocoderAdresse } from '../src/mastra/tools'
+import { geocoderAdresse, prixTempsReel, stationsProches, tousLesOutils } from '../src/mastra/tools'
 
-const ctx = (entreprise?: number) => {
-  const rc = new RequestContext(); if (entreprise) rc.set('entreprise_id', entreprise); rc.set('utilisateur', 'test')
+const ctx = () => {
+  const rc = new RequestContext()
+  rc.set('utilisateur', 'test')
   return { requestContext: rc } as any
 }
 
-test('le SQL libre refuse toute écriture et les tables client', () => {
-  for (const sql of ['DELETE FROM prix', 'SELECT 1; DROP TABLE prix', 'select * from flotte', 'WITH x AS (UPDATE prix SET prix_carburant = 0) SELECT 1',
-                     'select pg_sleep(10)', 'COPY prix TO STDOUT']) {
-    assert.throws(() => verifierSelect(sql), RequeteRefusee, sql)
+test('tous les inputSchema des outils utilisent .nullish() sans .default()', () => {
+  const src = readFileSync(new URL('../src/mastra/tools/index.ts', import.meta.url), 'utf8')
+  assert.doesNotMatch(src, /\.default\(/)
+  assert.deepEqual(Object.keys(tousLesOutils).sort(), ['geocoderAdresse', 'prixTempsReel', 'stationsProches'])
+})
+
+test('geocoder-adresse interroge API_ADRESSE_URL et gère les erreurs proprement', async () => {
+  const srv = createServer((_req, res) => {
+    res.writeHead(200, { 'content-type': 'application/json' })
+    res.end(JSON.stringify({ features: [{ properties: { label: '83500 La Seyne-sur-Mer' }, geometry: { coordinates: [5.8788, 43.1007] } }] }))
+  })
+  await new Promise<void>(r => srv.listen(0, '127.0.0.1', () => r()))
+  const { port } = srv.address() as any
+  const prev = process.env.API_ADRESSE_URL
+  process.env.API_ADRESSE_URL = `http://127.0.0.1:${port}/`
+  try {
+    const ok: any = await geocoderAdresse.execute!({ adresse: '83500' }, ctx())
+    assert.equal(ok.trouve, true)
+    assert.equal(ok.lat, 43.1007)
+    assert.equal(ok.lon, 5.8788)
+
+    const court: any = await geocoderAdresse.execute!({ adresse: null }, ctx())
+    assert.equal(court.trouve, false)
+    assert.ok(court.erreur)
+  } finally {
+    if (prev === undefined) delete process.env.API_ADRESSE_URL
+    else process.env.API_ADRESSE_URL = prev
+    await new Promise<void>(r => srv.close(() => r()))
   }
-  assert.equal(verifierSelect("WITH a AS (SELECT 1 AS n) SELECT n FROM a -- commentaire"), 'WITH a AS (SELECT 1 AS n) SELECT n FROM a')
-  assert.doesNotThrow(() => verifierSelect("SELECT 'update' AS mot"))
 })
 
-test('requete-sql plafonne le nombre de lignes', async () => {
-  const r: any = await requeteSql.execute!({ sql: 'SELECT id_pdv FROM station', limite: 200 }, ctx())
-  assert.equal(r.lignes.length, 200); assert.equal(r.tronque, true)
+test('stations-proches interroge API_PRIX_URL, trie par prix et supporte les paramètres nullish', async () => {
+  const srv = createServer((_req, res) => {
+    res.writeHead(200, { 'content-type': 'application/json' })
+    res.end(
+      JSON.stringify({
+        results: [
+          {
+            id: 83500002,
+            adresse: '10 Av Gambetta',
+            ville: 'La Seyne-sur-Mer',
+            cp: '83500',
+            pop: 'R',
+            geom: { lat: 43.1, lon: 5.88 },
+            gazole_prix: 1.799,
+            gazole_maj: '2026-12-17T08:00:00+00:00',
+            horaires_automate_24_24: 'Oui',
+          },
+          {
+            id: 83500001,
+            adresse: '2 Bd Jean Jaurès',
+            ville: 'La Seyne-sur-Mer',
+            cp: '83500',
+            pop: 'R',
+            geom: { lat: 43.101, lon: 5.879 },
+            gazole_prix: 1.749,
+            gazole_maj: '2026-12-17T09:00:00+00:00',
+            horaires_automate_24_24: 'Non',
+          },
+        ],
+      }),
+    )
+  })
+  await new Promise<void>(r => srv.listen(0, '127.0.0.1', () => r()))
+  const { port } = srv.address() as any
+  const prev = process.env.API_PRIX_URL
+  process.env.API_PRIX_URL = `http://127.0.0.1:${port}/records`
+  try {
+    const r: any = await stationsProches.execute!(
+      { lat: 43.1007, lon: 5.8788, rayonKm: null, carburant: null, exclureAutoroute: null, limite: null },
+      ctx(),
+    )
+    assert.equal(r.carburant, 'Gazole')
+    assert.equal(r.stations.length, 2)
+    assert.equal(r.stations[0].idPdv, 83500001)
+    assert.equal(r.stations[0].prix, 1.749)
+    assert.equal(r.stations[1].automate24, true)
+
+    const sansCoords: any = await stationsProches.execute!(
+      { lat: null, lon: null, rayonKm: null, carburant: null, exclureAutoroute: null, limite: null },
+      ctx(),
+    )
+    assert.deepEqual(sansCoords.stations, [])
+    assert.ok(sansCoords.erreur)
+  } finally {
+    if (prev === undefined) delete process.env.API_PRIX_URL
+    else process.env.API_PRIX_URL = prev
+    await new Promise<void>(r => srv.close(() => r()))
+  }
 })
 
-test('le compte des agents est vraiment en lecture seule côté base', async () => {
-  const { lecture } = await import('../src/mastra/lib/db')
-  await assert.rejects(lecture.query("UPDATE station SET adresse = adresse WHERE id_pdv = 1000001"), /read-only|lecture seule|permission/)
-})
+test('prix-temps-reel filtre les prix aberrants et gère les erreurs API', async () => {
+  const srv = createServer((_req, res) => {
+    res.writeHead(200, { 'content-type': 'application/json' })
+    res.end(
+      JSON.stringify({
+        results: [
+          {
+            id: 83500001,
+            adresse: '2 Bd Jean Jaurès',
+            ville: 'La Seyne-sur-Mer',
+            cp: '83500',
+            pop: 'R',
+            prix: JSON.stringify([
+              { '@nom': 'Gazole', '@valeur': '1.749', '@maj': '2026-12-17 09:00:00' },
+              { '@nom': 'SP98', '@valeur': '9.999', '@maj': '2026-12-17 09:00:00' },
+            ]),
+            rupture: JSON.stringify([{ '@nom': 'E85', '@fin': '' }]),
+          },
+        ],
+      }),
+    )
+  })
+  await new Promise<void>(r => srv.listen(0, '127.0.0.1', () => r()))
+  const { port } = srv.address() as any
+  const prev = process.env.API_PRIX_URL
+  process.env.API_PRIX_URL = `http://127.0.0.1:${port}/records`
+  try {
+    const r: any = await prixTempsReel.execute!({ idPdv: 83500001 }, ctx())
+    assert.equal(r.prix.length, 1)
+    assert.equal(r.prix[0].carburant, 'Gazole')
+    assert.deepEqual(r.ruptures, ['E85'])
 
-test('stations-proches : moins chère, ouverte, sans rupture ni autoroute (La Seyne, 31/01/2026 14:20)', async () => {
-  const r: any = await stationsProches.execute!({ lat: 43.1007, lon: 5.8788, rayonKm: 10, carburant: 'Gazole', exclureAutoroute: true,
-                                                  instant: '2026-01-31 14:20', limite: 10 }, ctx())
-  assert.ok(r.stations.length > 3)
-  assert.ok(r.stations.every((s: any) => !s.autoroute && s.ouverture !== 'ferme'))
-  const prix = r.stations.map((s: any) => s.prix)
-  assert.deepEqual(prix, [...prix].sort((a: number, b: number) => a - b))
-  assert.ok(!r.stations.some((s: any) => s.idPdv === 83500005), 'la station fermée temporairement est exclue')
-})
-
-test('lire-previsions renvoie 7 jours avec la marge d’erreur', async () => {
-  const r: any = await lirePrevisions.execute!({ departement: '83', carburant: 'Gazole' }, ctx())
-  assert.equal(r.jours.length, 7); assert.ok(r.maeRetenu > 0 && r.maeNaive > 0)
-  assert.ok(r.jours.every((j: any) => j.bas <= j.prix && j.prix <= j.haut))
-})
-
-test('lire-flotte est cloisonné par le contexte et refuse sans client', async () => {
-  const r1: any = await lireFlotte.execute!({}, ctx(1))
-  const r2: any = await lireFlotte.execute!({}, ctx(2))
-  assert.equal(r1.nbVehicules, 42); assert.equal(r2.nbVehicules, 18)
-  await assert.rejects(lireFlotte.execute!({}, ctx()), /Aucun client/)
-})
-
-test('preparer-alerte exige une validation humaine', () => {
-  assert.equal((preparerAlerte as any).requireApproval, true)
-})
-
-test('geocoder-adresse se replie sur la base sans réseau', async () => {
-  process.env.API_ADRESSE_URL = 'http://127.0.0.1:9/'
-  const r: any = await geocoderAdresse.execute!({ adresse: '83500' }, ctx())
-  assert.equal(r.trouve, true); assert.equal(r.source, 'base')
+    const vide: any = await prixTempsReel.execute!({ idPdv: null }, ctx())
+    assert.ok(vide.erreur)
+  } finally {
+    if (prev === undefined) delete process.env.API_PRIX_URL
+    else process.env.API_PRIX_URL = prev
+    await new Promise<void>(r => srv.close(() => r()))
+  }
 })

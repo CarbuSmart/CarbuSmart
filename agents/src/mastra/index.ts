@@ -2,33 +2,30 @@ import { Mastra } from '@mastra/core/mastra'
 import { RequestContext } from '@mastra/core/request-context'
 import { registerApiRoute, SimpleAuth } from '@mastra/core/server'
 import { MCPServer } from '@mastra/mcp'
-import { agentAccompagnement, agentAnalyse, agentStations, agentUnique, stockage, superviseur } from './agents'
-import { initialiserTraces, tracerCout } from './lib/trace'
-import { geocoderAdresse, lirePrevisions, prixTempsReel, requeteSql, stationsProches } from './tools'
-import { rapportHebdo, surveillanceCollecte } from './workflows'
+import { agentStations, agentUnique, stockage, superviseur } from './agents'
+import { tracerCout } from './lib/trace'
+import { geocoderAdresse, prixTempsReel, stationsProches } from './tools'
 
 /**
- * Serveur Mastra de CarbuSmart.
- * - Joignable uniquement depuis le réseau privé Docker de Coolify (aucun domaine public), et protégé par un jeton
- *   partagé avec l'API de la plateforme (MASTRA_API_TOKEN).
- * - Construit avec `mastra build` SANS l'option --studio : Mastra Studio n'est jamais servi en production.
+ * Serveur Mastra de CarbuSmart (mode 100 % API publiques temps réel, sans PostgreSQL).
+ * - Protégé par un jeton partagé (MASTRA_API_TOKEN) lorsque NODE_ENV=production.
+ * - Construit avec `mastra build` SANS l'option --studio.
  */
 
 const JETON = process.env.MASTRA_API_TOKEN
 if (!JETON && process.env.NODE_ENV === 'production') throw new Error('MASTRA_API_TOKEN obligatoire en production')
 
-/** Serveur MCP (bonus) : outils en lecture seule pour les autres assistants IA de Routalis. Pas d'outil d'écriture ni d'alerte. */
+/** Serveur MCP (bonus) : outils temps réel en lecture seule. */
 export const mcpCarbuSmart = new MCPServer({
   id: 'carbusmart-outils',
-  name: 'CarbuSmart — outils prix carburants',
+  name: 'CarbuSmart — outils prix carburants temps réel',
   version: '1.0.0',
-  description: 'Prix des carburants, stations proches, prévisions J+7 (lecture seule).',
-  tools: { requeteSql, prixTempsReel, geocoderAdresse, stationsProches, lirePrevisions },
+  description: 'Géocodage BAN, stations proches et prix temps réel (flux officiel prix-carburants).',
+  tools: { prixTempsReel, geocoderAdresse, stationsProches },
 })
 
 type Contexte = { utilisateur: string; entrepriseId: number | null; role: string }
 
-/** L'API de la plateforme transmet l'identité vérifiée par Keycloak dans ces en-têtes (jamais le navigateur). */
 function contexte(c: any): Contexte {
   const e = Number(c.req.header('x-carbusmart-entreprise'))
   return {
@@ -46,7 +43,7 @@ function requestContext(ctx: Contexte) {
   return rc
 }
 
-/** Outils appelés pendant un run (supervision + sous-agents), pour la trace et l'évaluation. */
+/** Outils appelés pendant un run (supervision + sous-agents), pour la réponse API. */
 export function outilsAppeles(resultat: any): string[] {
   const noms = new Set<string>()
   const visiter = (o: any, prof = 0) => {
@@ -85,8 +82,19 @@ export async function discuter(mode: 'multi' | 'unique', message: string, ctx: C
   }
   const duree = Date.now() - t0
   const u = r.totalUsage ?? r.usage ?? {}
-  const cout = await tracerCout({ agent: agent.id, runId: r.runId, utilisateur: ctx.utilisateur, entrepriseId: ctx.entrepriseId ?? undefined,
-    mode, entree: u.inputTokens, sortie: u.outputTokens, total: u.totalTokens, etapes: r.steps?.length, duree, finishReason: r.finishReason })
+  const cout = await tracerCout({
+    agent: agent.id,
+    runId: r.runId,
+    utilisateur: ctx.utilisateur,
+    entrepriseId: ctx.entrepriseId ?? undefined,
+    mode,
+    entree: u.inputTokens,
+    sortie: u.outputTokens,
+    total: u.totalTokens,
+    etapes: r.steps?.length,
+    duree,
+    finishReason: r.finishReason,
+  })
   return {
     texte: r.text ?? '',
     enAttenteValidation: r.finishReason === 'suspended',
@@ -98,12 +106,9 @@ export async function discuter(mode: 'multi' | 'unique', message: string, ctx: C
   }
 }
 
-const WORKFLOWS = ['rapportHebdo', 'surveillanceCollecte'] as const
-
 export const mastra = new Mastra({
-  agents: { superviseur, agentStations, agentAnalyse, agentAccompagnement, agentUnique },
-  workflows: { rapportHebdo, surveillanceCollecte },
-  ...(stockage ? { storage: stockage } : {}),
+  agents: { superviseur, agentStations, agentUnique },
+  storage: stockage,
   mcpServers: { mcpCarbuSmart },
   server: {
     port: Number(process.env.PORT ?? 4111),
@@ -111,7 +116,8 @@ export const mastra = new Mastra({
     ...(JETON ? { auth: new SimpleAuth({ tokens: { [JETON]: { id: 'plateforme', role: 'service' } } }) } : {}),
     apiRoutes: [
       registerApiRoute('/carbusmart/sante', {
-        method: 'GET', requiresAuth: false,
+        method: 'GET',
+        requiresAuth: false,
         handler: async c => c.json({ ok: true }),
       }),
 
@@ -119,7 +125,10 @@ export const mastra = new Mastra({
       registerApiRoute('/carbusmart/chat', {
         method: 'POST',
         handler: async c => {
-          const corps = await c.req.json().catch(() => ({}))
+          const corps = await c.req.json().catch(err => {
+            console.error('[carbusmart/chat] JSON invalide:', err)
+            return {}
+          })
           const message = String(corps.message ?? '').slice(0, 2000)
           if (!message.trim()) return c.json({ erreur: 'message vide' }, 400)
           const mode = corps.mode === 'unique' ? 'unique' : 'multi'
@@ -128,93 +137,19 @@ export const mastra = new Mastra({
           try {
             return c.json(await discuter(mode, message, ctx, threadId, c.get('mastra')))
           } catch (e) {
+            console.error('[carbusmart/chat] Erreur execution agent:', e)
             const brut = nettoyerMessageErreur(e)
             const estQuota = /429|rate limit|tokens per minute|TPM/i.test(brut)
             const estTimeout = /abort|timeout|délai|etimedout/i.test(brut)
             const erreur = estQuota
               ? "Le modèle d'IA atteint momentanément sa limite de requêtes. Veuillez réessayer dans quelques secondes."
               : estTimeout
-                ? "La recherche a pris trop de temps. Reformulez plus simplement ou précisez une ville / un carburant."
+                ? 'La recherche a pris trop de temps. Reformulez plus simplement ou précisez une ville / un carburant.'
                 : "L'assistant n'a pas pu répondre pour le moment."
             return c.json({ erreur, texte: erreur, enAttenteValidation: false, outils: [], fallback: true }, estQuota ? 429 : 503)
           }
         },
       }),
-
-      // Écran de validation : toutes les actions proposées par les agents et les workflows, en attente
-      registerApiRoute('/carbusmart/validations', {
-        method: 'GET',
-        handler: async c => {
-          const m = c.get('mastra')
-          const actions: any[] = []
-          for (const id of ['superviseur', 'agentAccompagnement', 'agentUnique'] as const) {
-            const { runs } = await m.getAgent(id).listSuspendedRuns().catch(() => ({ runs: [] as any[] }))
-            for (const run of runs) for (const tc of run.toolCalls) {
-              if (!tc.requiresApproval) continue
-              actions.push({ source: 'agent', id, runId: run.runId, toolCallId: tc.toolCallId, outil: tc.toolName,
-                             proposition: tc.args, depuis: run.suspendedAt, resource: run.resourceId })
-            }
-          }
-          for (const id of WORKFLOWS) {
-            const wf = m.getWorkflow(id)
-            const { runs } = await wf.listWorkflowRuns({ status: 'suspended' }).catch(() => ({ runs: [] as any[] }))
-            for (const run of runs) {
-              const snap = typeof run.snapshot === 'string' ? JSON.parse(run.snapshot) : run.snapshot
-              const etape = Object.entries<any>(snap?.context ?? {}).find(([, v]) => v?.status === 'suspended')
-              const charge = etape?.[1]?.suspendPayload ?? {}
-              const chemin: string[] = charge.__workflow_meta?.path ?? []
-              // Étape imbriquée (sous-workflow) : le chemin complet est nécessaire pour reprendre
-              const cible = etape ? (chemin.length && chemin[0] !== etape[0] ? [etape[0], ...chemin] : etape[0]) : undefined
-              const { __workflow_meta, ...proposition } = charge
-              actions.push({ source: 'workflow', id, runId: run.runId, etape: cible, proposition, depuis: run.updatedAt })
-            }
-          }
-          return c.json({ actions })
-        },
-      }),
-
-      // Décision humaine : approuver ou rejeter (seule voie pour débloquer une action)
-      registerApiRoute('/carbusmart/validations/decision', {
-        method: 'POST',
-        handler: async c => {
-          const d = await c.req.json()
-          const m = c.get('mastra')
-          const validePar = String(d.validePar ?? '').slice(0, 100)
-          if (!validePar) return c.json({ erreur: 'validePar obligatoire' }, 400)
-          if (d.source === 'agent') {
-            const agent = m.getAgent(d.id)
-            const r: any = d.approuve
-              ? await agent.approveToolCallGenerate({ runId: d.runId, toolCallId: d.toolCallId })
-              : await agent.declineToolCallGenerate({ runId: d.runId, toolCallId: d.toolCallId, reason: d.motif ?? 'Rejeté par un opérateur' })
-            const resultat = (r.toolResults ?? []).map((t: any) => t.payload?.result ?? t.result).find((x: any) => x?.statut === 'validee')
-            return c.json({ ok: true, approuve: !!d.approuve, publication: d.approuve ? resultat ?? null : null, texte: r.text })
-          }
-          if (d.source === 'workflow' && (WORKFLOWS as readonly string[]).includes(d.id)) {
-            const run = await m.getWorkflow(d.id).createRun({ runId: d.runId })
-            const r: any = await run.resume({ step: d.etape ?? 'validation-humaine',
-              resumeData: { approuve: !!d.approuve, validePar, contenuModifie: d.contenuModifie, motif: d.motif } })
-            const sortie = r.result ?? null
-            return c.json({ ok: r.status === 'success', approuve: !!d.approuve, statut: r.status,
-                            publication: d.approuve && sortie?.statut === 'pret_a_publier' ? sortie : null })
-          }
-          return c.json({ erreur: 'source inconnue' }, 400)
-        },
-      }),
-
-      // Démarrage des workflows (planifiés par Coolify via l'API, ou à la demande d'un opérateur)
-      registerApiRoute('/carbusmart/workflows/:id/demarrer', {
-        method: 'POST',
-        handler: async c => {
-          const id = c.req.param('id')
-          if (!(WORKFLOWS as readonly string[]).includes(id)) return c.json({ erreur: 'workflow inconnu' }, 404)
-          const corps = await c.req.json().catch(() => ({}))
-          const run = await c.get('mastra').getWorkflow(id).createRun()
-          const r: any = await run.start({ inputData: corps })
-          return c.json({ runId: run.runId, statut: r.status, erreur: r.error?.message })
-        },
-      }),
     ],
   },
 })
-
-initialiserTraces().catch(e => console.warn('[trace] initialisation impossible', e.message))

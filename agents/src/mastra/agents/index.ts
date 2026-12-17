@@ -1,15 +1,15 @@
 import { createGroq } from '@ai-sdk/groq'
 import { Agent } from '@mastra/core/agent'
+import { InMemoryStore } from '@mastra/core/storage'
 import { Memory } from '@mastra/memory'
-import { PostgresStore } from '@mastra/pg'
-import { geocoderAdresse, lireFlotte, lirePrevisions, preparerAlerte, prixTempsReel, requeteSql, stationsProches, tousLesOutils } from '../tools'
+import { geocoderAdresse, prixTempsReel, stationsProches, tousLesOutils } from '../tools'
 
 function resoudreModeleGroq() {
   const groqApiKey = process.env.GROQ_API_KEY?.trim()
   const groqModel = process.env.GROQ_MODEL?.trim() || 'openai/gpt-oss-120b'
 
   if (!groqApiKey) {
-    throw new Error('GROQ_API_KEY est manquante ou vide : veuillez renseigner votre clé API Groq dans .env.')
+    throw new Error('GROQ_API_KEY est manquante ou vide : veuillez renseigner votre clé API Groq.')
   }
 
   const groq = createGroq({ apiKey: groqApiKey })
@@ -21,26 +21,25 @@ export const MODELE: any = process.env.CARBUSMART_MODEL === 'mock'
   ? (await import('@mastra/core/test-utils/llm-mock')).createMockModel({ mockText: 'Réponse simulée pour les tests.', version: 'v2' })
   : () => resoudreModeleGroq()
 
-export const stockage = process.env.MASTRA_DATABASE_URL
-  ? new PostgresStore({ id: 'carbusmart-mastra', connectionString: process.env.MASTRA_DATABASE_URL, schemaName: 'mastra' })
-  : undefined
+export const stockage = new InMemoryStore()
 
-const memoire = () => new Memory({ ...(stockage ? { storage: stockage } : {}), options: { lastMessages: 6 } })
+const memoire = () => new Memory({ storage: stockage, options: { lastMessages: 6 } })
 
 const REGLES = `
 Règles :
-- Réponds en français, court, avec chiffres (€/L) et date des données.
-- N'invente aucun chiffre : appuie-toi uniquement sur les résultats d'outils (ignore prix <= 0 ou > 5 €/L).
+- Réponds en français, court, uniquement avec les chiffres (€/L), adresses et dates renvoyés par les outils temps réel.
+- N'invente jamais de prix, de statistique, d'historique ni de prévision.
+- Les prévisions J+7, l'historique des prix et le suivi de flotte ne sont pas disponibles sans base de données : dis-le clairement si on te les demande.
 - Si un outil renvoie une erreur ou aucun résultat, dis-le clairement sans réessayer en boucle.
-- Aucun nom de personne ; cloisonnement strict au client connecté ; toute alerte passe par preparer-alerte.`
+- Aucun nom de personne.`
 
 export const agentStations = new Agent({
   id: 'agent-stations',
   name: 'Agent de recherche de stations',
-  description: "Trouve les stations les moins chères et ouvertes autour d'une adresse ou les prix temps réel d'une station.",
-  instructions: `Tu aides à trouver des stations-service.
-- Ville/adresse : geocoder-adresse puis stations-proches (rayon 10 km, max 3 stations : prix, adresse, distance, date ; signale horaires inconnus et prix ancien).
-- Station précise (id_pdv) : prix-temps-reel.${REGLES}`,
+  description: "Trouve en temps réel les stations les moins chères autour d'une adresse ou les prix d'une station précise.",
+  instructions: `Tu recherches les prix carburants en temps réel via les API officielles.
+- Ville ou adresse : appelle geocoder-adresse puis stations-proches (rayon 10 km par défaut ; donne au plus 3 stations : prix, adresse, ville, distance, date de mise à jour).
+- Station précise (id_pdv) : appelle prix-temps-reel.${REGLES}`,
   model: MODELE,
   maxRetries: 1,
   tools: { geocoderAdresse, stationsProches, prixTempsReel },
@@ -48,59 +47,30 @@ export const agentStations = new Agent({
   defaultOptions: { maxSteps: 4 },
 })
 
-export const agentAnalyse = new Agent({
-  id: 'agent-analyse',
-  name: "Agent d'analyse des prix",
-  description: 'Répond aux questions chiffrées sur les prix (moyennes, évolutions, comparaisons, ruptures) et prévisions J+7.',
-  instructions: `Tu analyses les prix carburants pour Routalis.
-- Chiffre historique : SELECT via requete-sql (v_station, v_dernier_prix, carburant 1=Gazole,2=SP95,3=E85,4=GPLc,5=E10,6=SP98, departement, region).
-- Prévision J+7 : lire-previsions (code département 2 chiffres, ex. '83') ; cite MAE et modèle retenu.${REGLES}`,
-  model: MODELE,
-  maxRetries: 1,
-  tools: { requeteSql, lirePrevisions },
-  memory: memoire(),
-  defaultOptions: { maxSteps: 4 },
-})
-
-export const agentAccompagnement = new Agent({
-  id: 'agent-accompagnement',
-  name: "Agent d'accompagnement client",
-  description: 'Estime les économies de flotte, rédige conseils, rapports et alertes (soumis à validation humaine).',
-  instructions: `Tu accompagnes les gestionnaires de flotte.
-- Flotte connectée : lire-flotte. Contexte prix : lire-previsions ou requete-sql.
-- Alerte/conseil : preparer-alerte (en attente de validation humaine).${REGLES}`,
-  model: MODELE,
-  maxRetries: 1,
-  tools: { lireFlotte, lirePrevisions, requeteSql, preparerAlerte },
-  memory: memoire(),
-  defaultOptions: { maxSteps: 4 },
-})
-
 export const superviseur = new Agent({
   id: 'superviseur',
   name: 'Agent superviseur CarbuSmart',
-  description: 'Point d’entrée unique : oriente vers le sous-agent compétent.',
-  instructions: `Tu es le superviseur CarbuSmart. Délègue en un seul appel au sous-agent adapté sans boucler :
-- Station, prix actuel, adresse : agent-stations.
-- Chiffres, comparaisons, ruptures, prévisions : agent-analyse.
-- Flotte, économies, conseils, alertes : agent-accompagnement.
-Si lieu ou carburant manque, pose une seule question courte. Reprends la réponse du sous-agent sans inventer de chiffre.${REGLES}`,
+  description: 'Point d’entrée unique : traite les demandes de stations/prix temps réel et informe honnêtement sur les fonctions indisponibles.',
+  instructions: `Tu es le superviseur CarbuSmart (mode API temps réel, sans base de données).
+- Recherche de station, prix actuel autour d'une ville/adresse ou d'un id_pdv : délègue en un seul appel à agent-stations.
+- Si l'utilisateur demande des prévisions à 7 jours, un historique, une comparaison multi-départements historique ou des données de flotte client : explique honnêtement sans appeler d'outil que ces fonctions nécessitent une base de données et ne sont pas disponibles actuellement (sans inventer aucun chiffre).
+- Si le lieu manque pour une recherche de station, pose une seule question courte.${REGLES}`,
   model: MODELE,
   maxRetries: 1,
-  agents: { agentStations, agentAnalyse, agentAccompagnement },
+  agents: { agentStations },
   memory: memoire(),
   defaultOptions: { maxSteps: 4 },
 })
 
-/** Agent unique avec tous les outils : sert de point de comparaison dans l'évaluation. */
+/** Agent unique avec tous les outils temps réel (point de comparaison). */
 export const agentUnique = new Agent({
   id: 'agent-unique',
   name: 'Agent unique (comparaison)',
-  description: 'Un seul agent avec tous les outils, utilisé pour comparer avec le système multi-agents.',
-  instructions: `Tu réponds aux questions prix carburants, stations, prévisions et flotte avec les outils disponibles (geocoder-adresse, stations-proches, prix-temps-reel, requete-sql, lire-previsions, lire-flotte, preparer-alerte).${REGLES}`,
+  description: 'Agent direct disposant des outils temps réel (geocoder-adresse, stations-proches, prix-temps-reel).',
+  instructions: `Tu réponds aux questions sur les stations et prix actuels en temps réel via geocoder-adresse, stations-proches et prix-temps-reel. Les prévisions J+7, l'historique et le suivi de flotte ne sont pas disponibles sans base de données : dis-le honnêtement.${REGLES}`,
   model: MODELE,
   maxRetries: 1,
   tools: tousLesOutils,
   memory: memoire(),
-  defaultOptions: { maxSteps: 5 },
+  defaultOptions: { maxSteps: 4 },
 })

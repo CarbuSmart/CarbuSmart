@@ -9,5 +9,5 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["src/**/*", "eval/**/*", "test/**/*"]
+  "include": ["src/**/*", "test/**/*"]
 }
