@@ -12,7 +12,7 @@ Dispositif DATACarbu pour Routalis : collecte automatisée des prix, prévision,
 | `carbusmart-plateforme` (API NestJS + interface React) | `plateforme/` | `plateforme/Dockerfile` | **Oui** : https://carbusmart.carbulis.duckdns.org (Traefik, HTTPS) |
 | `keycloak` (service Coolify) | `plateforme/keycloak/` | quay.io/keycloak | **Oui** : https://auth.carbulis.duckdns.org (page de connexion seulement) |
 
-Flux : API open data → collecte → PostgreSQL ; prévision quotidienne → `prevision_prix` ; navigateur → API (jeton Keycloak) → PostgreSQL (rôle `app_datacarbu`) ou → Mastra (jeton de service) → PostgreSQL (rôle `reader_datacarbu`, lecture seule) et Mistral Small (UE). L'interface ne se connecte jamais à la base ni à Mastra.
+Flux : API open data → collecte → PostgreSQL ; prévision quotidienne → `prevision_prix` ; navigateur → API (jeton Keycloak) → PostgreSQL (rôle `app_datacarbu`) ou → Mastra (jeton de service, identifiant utilisateur pseudonymisé) → PostgreSQL (rôle `reader_datacarbu`, lecture seule) et Groq (`@ai-sdk/groq`, sans donnée nominative ; prévoir un DPA RGPD). L'interface ne se connecte jamais à la base ni à Mastra.
 
 ## 2. Base de données
 - Schéma 3NF de l'étape 1 (14 tables) + migration `sql/06_collecte_prevision_plateforme.sql`, **rejouable** : `journal_collecte`, `station_inconnue`, `prevision_prix`, `entreprise`, `flotte`, `alerte_client`, vues `v_station`, `v_dernier_prix` (prix > 0 et ≤ 5 €/L uniquement), `v_rupture_en_cours`, schéma `mastra`.
@@ -31,15 +31,12 @@ Flux : API open data → collecte → PostgreSQL ; prévision quotidienne → `p
 - Tests : `cd etl && pytest` (11 tests, dont un échantillon réel de l'API).
 
 ## 4. Agents IA (`agents/`, Mastra)
-- **7 outils typés (Zod)** : `requete-sql` (SELECT seul, tables client interdites, 200 lignes max, transaction READ ONLY), `prix-temps-reel`, `geocoder-adresse`, `stations-proches`, `lire-previsions`, `lire-flotte` (entreprise du contexte, jamais du modèle), `preparer-alerte` (**`requireApproval`** : ne s'exécute qu'après validation humaine).
-- **5 agents** : `agentStations`, `agentAnalyse`, `agentAccompagnement`, **`superviseur`** (délègue aux trois), `agentUnique` (tous les outils, pour la comparaison). Instructions communes : français, aucun chiffre inventé, aucun nom transmis, aucune écriture. Mémoire PostgreSQL (`schema mastra`, 20 derniers messages par fil).
-- **2 workflows** :
-  - `rapportHebdo` : indicateurs SQL → anomalies par région **en parallèle** (13 régions, 4 à la fois) → commentaire rédigé par l'agent → **pause de validation humaine** (suspend / resume, contenu modifiable) ;
-  - `surveillanceCollecte` : lecture du journal → si anomalie, note d'incident rédigée par l'agent d'analyse puis validation humaine.
-- **Garde-fous** : aucune écriture ni envoi sans validation ; `maxSteps` par agent (5 à 8) ; chaque appel d'outil tracé dans `mastra.journal_outil` (utilisateur, entrée, statut, durée, erreur) ; chaque appel au modèle tracé dans `mastra.cout_appel` (jetons, coût €).
-- **Serveur** : routes `/carbusmart/chat`, `/carbusmart/validations`, `/carbusmart/validations/decision`, `/carbusmart/workflows/:id/demarrer`, `/carbusmart/sante` ; authentification par `MASTRA_API_TOKEN` ; serveur MCP `carbusmart-outils` (outils en lecture seule) sur `/api/mcp/carbusmart-outils/mcp`. Build sans Studio ; aucun domaine dans Coolify.
-- **Évaluation** : `npm run eval` (20 questions, bonnes réponses calculées en SQL au moment du test) compare agent unique et superviseur : réponse juste, bons outils, temps, jetons, coût → `eval/resultats.md` et `.csv`. Nécessite `MISTRAL_API_KEY`.
-- Tests : `npm test` (outils, cloisonnement, workflows avec modèle simulé et vraie base).
+- **5 outils typés (Zod)** : `requete-sql` (SELECT seul, tables client interdites côté node + `REVOKE SELECT` en base, 10 lignes max, transaction READ ONLY), `prix-temps-reel`, `geocoder-adresse`, `stations-proches`, `lire-previsions`.
+- **4 agents** : `agentStations` (accessible à tous les rôles), `agentAnalyse`, **`superviseur`** (délègue aux deux premiers ; réservé aux rôles gestionnaire / chargé de clientèle / admin), `agentUnique` (tous les outils, pour la comparaison). Instructions communes : français, aucun chiffre inventé, aucun nom transmis, aucune écriture. Mémoire `InMemoryStore` (4 derniers messages par fil, identifiant utilisateur pseudonymisé).
+- **Garde-fous** : RBAC par rôle (`conducteur` restreint à `agentStations`) ; `maxSteps` par agent (4 à 5) ; journalisation console des erreurs/statuts d'outils et calcul du coût LLM par appel.
+- **Serveur** : routes `/carbusmart/chat`, `/carbusmart/validations`, `/carbusmart/validations/decision`, `/carbusmart/sante` ; authentification par `MASTRA_API_TOKEN` ; serveur MCP `carbusmart-outils` (outils en lecture seule) sur `/api/mcp/carbusmart-outils/mcp`. Build sans Studio ; aucun domaine dans Coolify.
+- **Évaluation** : `npm run eval` (20 questions) compare agent unique et superviseur : réponse juste, bons outils, temps, jetons, coût → `eval/eval-20-questions.json` et `eval_agents_20_questions.xlsx`. Nécessite `GROQ_API_KEY` (modèle configurable via `GROQ_MODEL`).
+- Tests : `npm test` (outils, RBAC, pseudonymisation, validations avec modèle simulé). *(Note : `agents` utilise TypeScript `^7.0.2` via `package-lock.json`, distinct de `5.9` sur `plateforme/api` et `plateforme/web`.)*
 
 ## 5. API REST (`plateforme/api`, NestJS)
 Toutes les routes sous `/api`, protégées par jeton Keycloak sauf `/sante` et `/config`.
@@ -66,7 +63,7 @@ Cloisonnement : `entreprise_id` vient du jeton (attribut Keycloak modifiable par
 
 ## 7. Déploiement Coolify (variables, jamais dans Git)
 - `carbusmart-collecte` : `DATABASE_URL` (rôle admin ETL).
-- `carbusmart-agents` : `MISTRAL_API_KEY`, `READER_DATABASE_URL`, `MASTRA_DATABASE_URL`, `MASTRA_API_TOKEN` (voir `agents/.env.example`). Nom de conteneur réseau : `carbusmart-agents`.
+- `carbusmart-agents` : `GROQ_API_KEY`, `GROQ_MODEL`, `READER_DATABASE_URL`, `MASTRA_API_TOKEN` (voir `agents/.env.example`). Nom de conteneur réseau : `carbusmart-agents`.
 - `carbusmart-plateforme` : `APP_DATABASE_URL`, `KEYCLOAK_ISSUER`, `KEYCLOAK_PUBLIC_URL`, `MASTRA_URL`, `MASTRA_API_TOKEN` (voir `plateforme/.env.example`). Port 3000.
 - Ordre : migration 06 → collecte (premier passage manuel) → prévision → agents → Keycloak → plateforme. Branches `feat/…` → PR → préproduction → `main`.
 

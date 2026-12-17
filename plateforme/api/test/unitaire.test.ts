@@ -3,7 +3,7 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { instantReference } from '../src/db'
 import { AnalyseController, AnalyseService } from '../src/analyse'
-import { pseudonymiserUtilisateur, rolePrincipal } from '../src/assistant'
+import { AssistantController, pseudonymiserUtilisateur, rolePrincipal } from '../src/assistant'
 import { choisirMoinsChere, classer, RechercheZ, StationsService, valider } from '../src/stations'
 
 describe('instantReference (#15)', () => {
@@ -136,5 +136,50 @@ describe('pseudonymiserUtilisateur et rolePrincipal (#6, #7)', () => {
     assert.equal(p, pseudonymiserUtilisateur(raw))
     assert.equal(rolePrincipal(['conducteur', 'gestionnaire']), 'gestionnaire')
     assert.equal(rolePrincipal(['conducteur']), 'conducteur')
+  })
+})
+
+describe('validation humaine anti-double-soumission (#13)', () => {
+  it('bloque une deuxième soumission simultanée ou un runId déjà publié avec ConflictException', async () => {
+    let debloquer!: () => void
+    const attente = new Promise<void>(r => (debloquer = r))
+    const ctrl = new AssistantController(
+      {
+        appeler: async (chemin: string) => {
+          if (chemin === '/carbusmart/validations') {
+            await attente
+            return { actions: [{ source: 'agent', id: 'superviseur', runId: 'run-dup', toolCallId: 'tc-1', proposition: { entrepriseId: 1 } }] }
+          }
+          return { ok: true, publication: { titre: 'T', contenu: 'C', typeAlerte: 'alerte', entrepriseId: 1 } }
+        },
+      } as any,
+      {
+        lire: (async (sql: string) => {
+          if (sql.includes('SELECT id_alerte')) return []
+          return [{ id_alerte: 99 }]
+        }) as any,
+      } as any,
+    )
+
+    const user = { id: 'u1', nom: 'sarah', roles: ['gestionnaire' as const], entrepriseId: 1 }
+    const p1 = ctrl.decision(user, { source: 'agent', id: 'superviseur', runId: 'run-dup', toolCallId: 'tc-1', approuve: true })
+    await assert.rejects(
+      () => ctrl.decision(user, { source: 'agent', id: 'superviseur', runId: 'run-dup', toolCallId: 'tc-1', approuve: true }),
+      /en cours de traitement/,
+    )
+    debloquer()
+    const ok = await p1
+    assert.equal(ok.alertePubliee, 99)
+
+    const ctrlDejaPublie = new AssistantController(
+      {
+        appeler: async () => ({ actions: [{ source: 'agent', id: 'superviseur', runId: 'run-deja', toolCallId: 'tc-2', proposition: { entrepriseId: 1 } }] }),
+      } as any,
+      { lire: (async () => [{ id_alerte: 7 }]) as any } as any,
+    )
+    await assert.rejects(
+      () => ctrlDejaPublie.decision(user, { source: 'agent', id: 'superviseur', runId: 'run-deja', toolCallId: 'tc-2', approuve: true }),
+      /déjà été validée/,
+    )
   })
 })

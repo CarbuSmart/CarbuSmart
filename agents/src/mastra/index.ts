@@ -173,6 +173,70 @@ export async function discuter(mode: 'multi' | 'unique', message: string, ctx: C
   }
 }
 
+const AGENTS_VALIDATION = ['superviseur', 'agentStations', 'agentAnalyse', 'agentUnique'] as const
+const decisionsEnCours = new Set<string>()
+const decisionsTraitees = new Set<string>()
+
+export async function listerValidationsEnAttente(m: Mastra) {
+  const actions: any[] = []
+  for (const id of AGENTS_VALIDATION) {
+    const agent = m.getAgent(id)
+    const { runs } = await agent.listSuspendedRuns().catch(() => ({ runs: [] as any[] }))
+    for (const run of runs) {
+      for (const tc of run.toolCalls ?? []) {
+        if (!tc.requiresApproval) continue
+        actions.push({
+          source: 'agent',
+          id,
+          runId: run.runId,
+          toolCallId: tc.toolCallId,
+          outil: tc.toolName,
+          proposition: tc.args,
+          depuis: run.suspendedAt,
+          resource: run.resourceId,
+        })
+      }
+    }
+  }
+  return actions
+}
+
+export async function traiterDecisionValidation(d: any, m: Mastra): Promise<{ status: number; body: Record<string, any> }> {
+  const validePar = String(d?.validePar ?? '').slice(0, 100)
+  if (!validePar) return { status: 400, body: { erreur: 'validePar obligatoire' } }
+
+  const cle = `${d?.runId ?? ''}:${d?.toolCallId ?? ''}:${d?.id ?? ''}`
+  if (!d?.runId || !d?.id) return { status: 400, body: { erreur: 'runId et id obligatoires' } }
+  if (decisionsEnCours.has(cle) || decisionsTraitees.has(cle)) {
+    return { status: 409, body: { erreur: 'Action déjà traitée ou en cours de validation' } }
+  }
+
+  decisionsEnCours.add(cle)
+  try {
+    if (d.source === 'agent') {
+      if (!(AGENTS_VALIDATION as readonly string[]).includes(d.id)) {
+        return { status: 404, body: { erreur: 'Agent inconnu' } }
+      }
+      const agent = m.getAgent(d.id)
+      const r: any = d.approuve
+        ? await agent.approveToolCallGenerate({ runId: d.runId, toolCallId: d.toolCallId })
+        : await agent.declineToolCallGenerate({ runId: d.runId, toolCallId: d.toolCallId, reason: d.motif ?? 'Rejeté par un opérateur' })
+      const brut = (r.toolResults ?? []).map((t: any) => t.payload?.result ?? t.result).find((x: any) => x?.statut === 'validee')
+      const publication = d.approuve && brut
+        ? { ...brut, ...(d.contenuModifie ? { contenu: String(d.contenuModifie) } : {}) }
+        : null
+      decisionsTraitees.add(cle)
+      return { status: 200, body: { ok: true, approuve: !!d.approuve, publication, texte: r.text } }
+    }
+    if (d.source === 'workflow') {
+      return { status: 404, body: { erreur: 'Workflows désactivés sur cette instance' } }
+    }
+    return { status: 400, body: { erreur: 'source inconnue' } }
+  } finally {
+    decisionsEnCours.delete(cle)
+  }
+}
+
 export const mastra = new Mastra({
   agents: { superviseur, agentStations, agentAnalyse, agentUnique },
   storage: stockage,
@@ -186,6 +250,20 @@ export const mastra = new Mastra({
         method: 'GET',
         requiresAuth: false,
         handler: async c => c.json({ ok: true }),
+      }),
+
+      registerApiRoute('/carbusmart/validations', {
+        method: 'GET',
+        handler: async c => c.json({ actions: await listerValidationsEnAttente(c.get('mastra')) }),
+      }),
+
+      registerApiRoute('/carbusmart/validations/decision', {
+        method: 'POST',
+        handler: async c => {
+          const d = await c.req.json().catch(() => ({}))
+          const res = await traiterDecisionValidation(d, c.get('mastra'))
+          return c.json(res.body, res.status as any)
+        },
       }),
 
       // Espace de discussion : agent superviseur (ou agent unique pour la comparaison)

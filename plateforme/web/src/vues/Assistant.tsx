@@ -45,7 +45,7 @@ export function VueAssistant({ allerValidations }: { allerValidations?: () => vo
           <input id="q" value={q} onChange={e => setQ(e.target.value)} placeholder="Ex. : SP98 le moins cher près de Toulon" autoComplete="off" maxLength={2000} />
           <button className="btn p" type="submit" disabled={occupe}>Envoyer</button>
         </form>
-        <p className="small muted" style={{ margin: 0 }}>Ne saisissez pas de nom ni de donnée personnelle : les questions sont traitées par un modèle hébergé dans l’UE.</p>
+        <p className="small muted" style={{ margin: 0 }}>Ne saisissez pas de nom ni de donnée personnelle : les questions sont traitées par le modèle IA configuré via Groq (identifiant technique pseudonymisé).</p>
       </div>
     </section>
   )

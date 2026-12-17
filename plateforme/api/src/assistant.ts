@@ -1,4 +1,4 @@
-import { BadGatewayException, Body, Controller, ForbiddenException, Get, Injectable, Post } from '@nestjs/common'
+import { BadGatewayException, Body, ConflictException, Controller, ForbiddenException, Get, Injectable, Post } from '@nestjs/common'
 import { createHmac } from 'node:crypto'
 import { z } from 'zod'
 import { Role, Roles, User, Utilisateur } from './auth'
@@ -63,6 +63,7 @@ const DecisionZ = z.object({
 })
 
 const equipe = (u: Utilisateur) => u.roles.includes('charge_clientele') || u.roles.includes('admin')
+const decisionsEnCours = new Set<string>()
 
 @Controller()
 export class AssistantController {
@@ -88,23 +89,43 @@ export class AssistantController {
   @Roles('gestionnaire', 'charge_clientele')
   async decision(@User() u: Utilisateur, @Body() b: unknown) {
     const d = valider(DecisionZ, b)
-    const { actions } = await this.mastra.appeler('/carbusmart/validations', u, undefined, 'GET')
-    const action = (actions as any[]).find(a => a.runId === d.runId && a.id === d.id && (!d.toolCallId || a.toolCallId === d.toolCallId))
-    if (!action) throw new ForbiddenException('Action introuvable ou déjà traitée')
-    if (!equipe(u) && action.proposition?.entrepriseId !== u.entrepriseId) throw new ForbiddenException('Action d’une autre entreprise')
-
-    const r = await this.mastra.appeler('/carbusmart/validations/decision', u, { ...d, validePar: u.nom })
-    let publiee: number | null = null
-    if (d.approuve && r.publication) {
-      const p = r.publication
-      const [row] = await this.db.lire<{ id_alerte: number }>(
-        `INSERT INTO alerte_client (entreprise_id, type_alerte, titre, contenu, run_id_mastra, valide_par)
-         VALUES ($1, $2, $3, $4, $5, $6) RETURNING id_alerte::int`,
-        [p.entrepriseId ?? null, ['alerte', 'rapport', 'incident'].includes(p.typeAlerte) ? p.typeAlerte : 'alerte',
-         String(p.titre).slice(0, 200), d.contenuModifie ?? p.contenu, d.runId, u.nom])
-      publiee = row.id_alerte
+    const cle = `${d.runId}:${d.toolCallId ?? ''}:${d.id}`
+    if (decisionsEnCours.has(cle)) {
+      throw new ConflictException('Décision déjà en cours de traitement pour cette action')
     }
-    return { ok: r.ok !== false, approuve: d.approuve, alertePubliee: publiee }
+    decisionsEnCours.add(cle)
+    try {
+      const { actions } = await this.mastra.appeler('/carbusmart/validations', u, undefined, 'GET')
+      const action = (actions as any[]).find(a => a.runId === d.runId && a.id === d.id && (!d.toolCallId || a.toolCallId === d.toolCallId))
+      if (!action) throw new ForbiddenException('Action introuvable ou déjà traitée')
+      if (!equipe(u) && action.proposition?.entrepriseId !== u.entrepriseId) throw new ForbiddenException('Action d’une autre entreprise')
+
+      if (d.approuve) {
+        const existante = await this.db.lire<{ id_alerte: number }>(
+          `SELECT id_alerte::int FROM alerte_client WHERE run_id_mastra = $1 LIMIT 1`,
+          [d.runId],
+        ).catch(() => [])
+        if (existante.length) throw new ConflictException('Cette action a déjà été validée et publiée')
+      }
+
+      const r = await this.mastra.appeler('/carbusmart/validations/decision', u, { ...d, validePar: u.nom })
+      let publiee: number | null = null
+      if (d.approuve && r.publication) {
+        const p = r.publication
+        const rows = await this.db.lire<{ id_alerte: number }>(
+          `INSERT INTO alerte_client (entreprise_id, type_alerte, titre, contenu, run_id_mastra, valide_par)
+           VALUES ($1, $2, $3, $4, $5, $6)
+           ON CONFLICT (run_id_mastra) WHERE run_id_mastra IS NOT NULL DO NOTHING
+           RETURNING id_alerte::int`,
+          [p.entrepriseId ?? null, ['alerte', 'rapport', 'incident'].includes(p.typeAlerte) ? p.typeAlerte : 'alerte',
+           String(p.titre).slice(0, 200), d.contenuModifie ?? p.contenu, d.runId, u.nom])
+        if (!rows.length) throw new ConflictException('Cette action a déjà été validée et publiée')
+        publiee = rows[0].id_alerte
+      }
+      return { ok: r.ok !== false, approuve: d.approuve, alertePubliee: publiee }
+    } finally {
+      decisionsEnCours.delete(cle)
+    }
   }
 
   @Post('workflows/rapport-hebdo')

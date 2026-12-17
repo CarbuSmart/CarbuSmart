@@ -1,0 +1,96 @@
+name: CI CarbuSmart
+
+on:
+  push:
+    branches: [main, site-web, "fix/**"]
+  pull_request:
+
+jobs:
+  sql-et-etl:
+    name: Migrations SQL, sécurité BDD et tests ETL
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_password
+          POSTGRES_DB: datacarbu
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGPASSWORD: ci_password
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Installer postgresql-client et dépendances ETL
+        run: |
+          sudo apt-get update && sudo apt-get install -y postgresql-client
+          pip install -r etl/requirements-collecte.txt pytest
+      - name: Rejouer les migrations SQL sur base vierge et vérifier le cloisonnement
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f sql/01_init_db_and_roles.sql
+          psql -h 127.0.0.1 -U postgres -d datacarbu -v ON_ERROR_STOP=1 -f sql/02_create_schema.sql
+          psql -h 127.0.0.1 -U postgres -d datacarbu -v ON_ERROR_STOP=1 -f sql/06_collecte_prevision_plateforme.sql
+          psql -h 127.0.0.1 -U postgres -d datacarbu -v ON_ERROR_STOP=1 -f sql/07_securite_reader_datacarbu.sql
+          psql -h 127.0.0.1 -U postgres -d datacarbu -v ON_ERROR_STOP=1 -f sql/08_unicite_alerte_validation.sql
+          psql -h 127.0.0.1 -U postgres -d datacarbu -v ON_ERROR_STOP=1 -c "ALTER ROLE reader_datacarbu PASSWORD 'reader_pw';"
+          for tbl in entreprise flotte alerte_client station_inconnue journal_collecte; do
+            if PGPASSWORD=reader_pw psql -h 127.0.0.1 -U reader_datacarbu -d datacarbu -c "SELECT 1 FROM $tbl LIMIT 1" >/dev/null 2>&1; then
+              echo "ERREUR : reader_datacarbu peut encore lire $tbl"
+              exit 1
+            fi
+          done
+      - name: Exécuter les tests unitaires ETL
+        working-directory: etl
+        run: |
+          python -c "import collecte_api, prevision_quotidienne"
+          pytest -v tests/test_collecte_unitaire.py tests/test_prevision_unitaire.py
+
+  node-tests-et-builds:
+    name: Typecheck, tests et builds (Web, API, Agents)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Web — typecheck, tests et build
+        working-directory: plateforme/web
+        run: |
+          npm ci
+          npx tsc --noEmit
+          npm test
+          npm run build
+      - name: API — compilation et tests unitaires
+        working-directory: plateforme/api
+        run: |
+          npm ci
+          npm run build
+          node --test dist/test/unitaire.test.js
+      - name: Agents Mastra — typecheck, tests et build
+        working-directory: agents
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+          npm run build
+
+  docker-build:
+    name: Build des images Docker (etl, agents, plateforme)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Docker ETL
+        run: docker build -t carbusmart-collecte:ci etl
+      - name: Build Docker Agents
+        run: docker build -t carbusmart-agents:ci agents
+      - name: Build Docker Plateforme
+        run: docker build -t carbusmart-plateforme:ci plateforme
