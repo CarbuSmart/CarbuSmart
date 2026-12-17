@@ -161,12 +161,13 @@ export const stationsProches = createTool({
     "Liste les stations dans un rayon autour d'un point, pour un carburant : exclut les ruptures en cours, les fermetures temporaires et les stations fermées à l'heure demandée, " +
     "trie par prix puis distance. Les horaires non renseignés sont signalés « inconnu ». Un prix de plus de 7 jours est marqué prixAncien.",
   inputSchema: z.object({
-    lat: z.number().min(41).max(52), lon: z.number().min(-6).max(10),
-    rayonKm: z.number().min(0.5).max(50).default(10),
+    lat: z.number().min(41).max(52),
+    lon: z.number().min(-6).max(10),
+    rayonKm: z.number().min(0.5).max(50).nullish(),
     carburant: Carburant,
-    exclureAutoroute: z.boolean().default(false),
-    instant: z.string().optional().describe("Date et heure locale 'AAAA-MM-JJ HH:MM' ; par défaut maintenant"),
-    limite: z.number().int().min(1).max(50).default(10),
+    exclureAutoroute: z.boolean().nullish(),
+    instant: z.string().nullish().describe("Date et heure locale 'AAAA-MM-JJ HH:MM' ; par défaut maintenant"),
+    limite: z.number().int().min(1).max(50).nullish(),
   }),
   outputSchema: z.object({
     stations: z.array(z.object({
@@ -175,8 +176,15 @@ export const stationsProches = createTool({
       ouverture: z.enum(['ouvert', 'ferme', 'inconnu']), prixAncien: z.boolean(),
     })),
   }),
-  execute: trace('stations-proches', async (e) => ({ stations: await chercherStations(e) })),
-})
+  execute: trace('stations-proches', async (e) => ({
+    stations: await chercherStations({
+      ...e,
+      rayonKm: e.rayonKm ?? 10,
+      exclureAutoroute: e.exclureAutoroute ?? false,
+      instant: e.instant ?? undefined,
+      limite: e.limite ?? 10,
+    }),
+  })),
 
 // 5. Lire les prévisions J+7
 export const lirePrevisions = createTool({
