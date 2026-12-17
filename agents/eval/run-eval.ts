@@ -3,9 +3,10 @@
  * Pour chaque question et chaque mode (agent unique / système multi-agents) :
  * réponse juste ou non, bons outils appelés ou non, temps, jetons et coût.
  *
- * Prérequis : MISTRAL_API_KEY, READER_DATABASE_URL, MASTRA_DATABASE_URL (traces des outils).
+ * Prérequis : la clé du fournisseur choisi (MISTRAL_API_KEY ou GROQ_API_KEY), READER_DATABASE_URL, MASTRA_DATABASE_URL (traces des outils).
  * Lancement : npm run eval   ->  eval/resultats.md et eval/resultats.csv
  */
+import { cleRequise } from '../src/mastra/lib/modele'
 import { writeFileSync } from 'node:fs'
 import pg from 'pg'
 import { discuter, mastra } from '../src/mastra'
@@ -104,8 +105,9 @@ async function outilsDuRun(depuis: Date, utilisateur: string) {
 }
 
 async function main() {
-  if (!process.env.MISTRAL_API_KEY && process.env.CARBUSMART_MODEL !== 'mock') {
-    console.error('MISTRAL_API_KEY manquante : renseignez la clé pour lancer l’évaluation.')
+  const cle = cleRequise(process.env.CARBUSMART_MODEL)
+  if (cle && !process.env[cle]) {
+    console.error(`${cle} manquante : renseignez la clé pour lancer l’évaluation.`)
     process.exit(2)
   }
   const base = new pg.Pool({ connectionString: process.env.READER_DATABASE_URL })
