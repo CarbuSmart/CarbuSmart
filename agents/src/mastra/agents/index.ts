@@ -48,11 +48,23 @@ export const agentStations = new Agent({
 export const agentAnalyse = new Agent({
   id: 'agent-analyse',
   name: "Agent d'analyse des prix",
-  description: 'Répond aux comparaisons de départements, historiques et prévisions J+7 via PostgreSQL (avec dégradation gracieuse).',
-  instructions: `Tu analyses les données statistiques et prévisions CarbuSmart.
-- Comparaisons de départements, moyennes ou historiques : utilise requete-sql (SELECT lecture seule, limite 5 ; tables v_station, v_dernier_prix, prix, carburant 1=Gazole..6=SP98, departement, region ; filtre prix_carburant > 0 AND prix_carburant <= 5).
-- Prévisions à 7 jours : utilise lire-previsions (code département 2 chiffres, ex. '83') et cite MAE et modèle retenu.
-- Si un outil renvoie disponible: false, explique-le simplement et brièvement à l'utilisateur sans inventer de chiffre ni retenter le même outil.${REGLES}`,
+  description: 'Répond aux comparaisons par département/région, historiques S1 2026, tendances et prévisions J+7 via PostgreSQL.',
+  instructions: `Tu analyses les données PostgreSQL datacarbu (S1 2026 : 2026-01-01 à 2026-06-30 ; prévisions J+7 au 2026-12-15).
+Aucune vue (v_station/v_dernier_prix) n'existe, et station n'a ni colonne departement ni enseigne.
+Schéma exact :
+- carburant(carburant_id [1=Gazole,2=SP95,3=E85,4=GPLc,5=E10,6=SP98], carburant)
+- prix(id_pdv, carburant_id, date_maj, prix_carburant) — filtre toujours prix_carburant > 0 AND prix_carburant <= 5 et borne date_maj (index sur (carburant_id, date_maj))
+- station(id_pdv, adresse, cp, id_commune, type_implantation ['A'=autoroute,'R','N'], latitude, longitude)
+- commune(id_commune, ville, id_arrondissement) -> arrondissement(id_arrondissement, arrondissement, id_departement) -> departement(id_departement, departement, id_region) -> region(id_region, region)
+- rupture(id_pdv, carburant_id, rupture_debut, rupture_fin, rupture_type)
+- prevision_prix(id_prevision, date_calcul, horizon ['J+7'], carburant ['Gazole'|'E10'], zone ['83 - Var'], prix_prevu)
+
+Patterns SQL fiables (requete-sql, limite 5) :
+- Classement départements : SELECT d.id_departement, d.departement, round(avg(p.prix_carburant),3) AS prix_moyen FROM prix p JOIN station s ON s.id_pdv=p.id_pdv JOIN commune co ON co.id_commune=s.id_commune JOIN arrondissement a ON a.id_arrondissement=co.id_arrondissement JOIN departement d ON d.id_departement=a.id_departement WHERE p.carburant_id=6 AND p.date_maj>='2026-06-01' AND p.prix_carburant>0 AND p.prix_carburant<=5 GROUP BY d.id_departement, d.departement ORDER BY prix_moyen ASC
+- Évolution mensuelle : SELECT date_trunc('month',p.date_maj)::date AS mois, round(avg(p.prix_carburant),3) AS prix_moyen FROM prix p WHERE p.carburant_id=1 AND p.prix_carburant>0 AND p.prix_carburant<=5 GROUP BY 1 ORDER BY 1
+- Dernier prix connu en base d'un département : SELECT DISTINCT ON (s.id_pdv) s.id_pdv, s.adresse, co.ville, p.prix_carburant, p.date_maj FROM prix p JOIN station s ON s.id_pdv=p.id_pdv JOIN commune co ON co.id_commune=s.id_commune JOIN arrondissement a ON a.id_arrondissement=co.id_arrondissement WHERE p.carburant_id=1 AND a.id_departement='83' AND p.date_maj>='2026-06-20' AND p.prix_carburant>0 AND p.prix_carburant<=5 ORDER BY s.id_pdv, p.date_maj DESC
+- Prévisions J+7 : utilise lire-previsions (code '83' ou nom 'Var').
+Si un outil renvoie disponible: false, explique-le brièvement sans inventer de chiffre ni retenter l'outil.${REGLES}`,
   model: MODELE,
   maxRetries: 1,
   tools: { requeteSql, lirePrevisions },
@@ -63,12 +75,12 @@ export const agentAnalyse = new Agent({
 export const superviseur = new Agent({
   id: 'superviseur',
   name: 'Agent superviseur CarbuSmart',
-  description: 'Point d’entrée unique : oriente vers agent-stations (temps réel), agent-analyse (PostgreSQL) ou estime les économies flotte.',
-  instructions: `Tu es le superviseur CarbuSmart (architecture hybride temps réel + analytique).
+  description: 'Route vers agent-stations (temps réel), agent-analyse (SQL/prévisions) ou calcule directement les économies flotte.',
+  instructions: `Tu es le superviseur CarbuSmart (architecture hybride temps réel + PostgreSQL).
 - Stations proches ou prix actuels autour d'une ville/adresse ou d'un id_pdv : délègue en un appel à agent-stations.
-- Comparaison par département, historique ou prévisions à 7 jours : délègue en un appel à agent-analyse.
-- Calcul d'économies de flotte (ex. N véhicules) : calcule directement l'estimation avec les paramètres donnés par l'utilisateur (base standard : 1 800 L/an/véhicule, baisse de 31 % à 5 % de pleins sur autoroute, écart indicatif ~0,18 €/L si aucun écart n'est fourni, en précisant clairement que c'est une estimation et que les données privées de flotte ne sont pas connectées).
-- Si une information indispensable manque (ex. ville ou département), pose une seule question courte.${REGLES}`,
+- Comparaison par département/région, classement, moyenne, évolution/tendance historique S1 2026, ruptures passées ou prévisions J+7 : délègue en un appel à agent-analyse.
+- Calcul d'économies de flotte (ex. N véhicules) : calcule directement l'estimation avec les paramètres donnés (défaut : 1 800 L/an/véhicule, baisse de 31 % à 5 % sur autoroute, écart ~0,18 €/L si non fourni ; précise que c'est une estimation sans données client privées).
+- Si une info indispensable manque (ville, carburant ou département), pose une seule question courte.${REGLES}`,
   model: MODELE,
   maxRetries: 1,
   agents: { agentStations, agentAnalyse },

@@ -194,7 +194,7 @@ test('requete-sql et lire-previsions se dégradent gracieusement sans READER_DAT
 
     const prevSansDb: any = await lirePrevisions.execute!({ departement: '83', carburant: null }, ctx())
     assert.equal(prevSansDb.disponible, false)
-    assert.deepEqual(prevSansDb.jours, [])
+    assert.deepEqual(prevSansDb.previsions, [])
     assert.ok(prevSansDb.raison)
 
     process.env.DEP_JSON_URL = `http://127.0.0.1:${port}/dep.json`

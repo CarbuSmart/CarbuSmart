@@ -77,7 +77,8 @@ function normaliserDepartement(valeur: string | null | undefined): string | null
   const upper = brut.toUpperCase()
   if (/^(\d{2}|2A|2B|97\d)$/.test(upper)) return upper
   const cle = brut.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, '-')
-  return ALIAS_DEPARTEMENTS[cle] ?? null
+  if (ALIAS_DEPARTEMENTS[cle]) return ALIAS_DEPARTEMENTS[cle]
+  return brut.length >= 2 ? brut : null
 }
 
 async function httpJson(url: string, timeoutMs = timeoutApiMs()): Promise<any> {
@@ -432,7 +433,13 @@ async function chargerDepJsonFallback(sql: string) {
 export const requeteSql = createTool({
   id: 'requete-sql',
   description:
-    'Exécute un SELECT lecture seule sur PostgreSQL (tables : prix, v_station, v_dernier_prix, carburant 1=Gazole..6=SP98, departement, region). Filtrer prix_carburant > 0 AND prix_carburant <= 5.',
+    'Exécute un SELECT lecture seule sur PostgreSQL datacarbu (aucune vue v_station/v_dernier_prix). ' +
+    'Tables : station(id_pdv,adresse,cp,id_commune,type_implantation,latitude,longitude), commune(id_commune,ville,id_arrondissement), ' +
+    'arrondissement(id_arrondissement,arrondissement,id_departement), departement(id_departement,departement,id_region), region(id_region,region), ' +
+    'carburant(carburant_id[1=Gazole,2=SP95,3=E85,4=GPLc,5=E10,6=SP98],carburant), ' +
+    'prix(id_pdv,carburant_id,date_maj,prix_carburant [S1 2026]), rupture(id_pdv,carburant_id,rupture_debut,rupture_fin,rupture_type), ' +
+    'prevision_prix(id_prevision,date_calcul,horizon,carburant,zone,prix_prevu). ' +
+    'Toujours filtrer prix_carburant > 0 AND prix_carburant <= 5.',
   inputSchema: z.object({
     sql: z.string().nullish().describe('Requête SELECT ou WITH … SELECT, sans point-virgule final'),
     limite: z.number().int().min(1).max(LIMITE_LIGNES).nullish().describe('Nombre max de lignes (défaut 5, max 20)'),
@@ -501,12 +508,12 @@ export const requeteSql = createTool({
   }),
 })
 
-// 5. Lire les prévisions J+7 sur PostgreSQL (READER_DATABASE_URL)
+// 5. Lire les prévisions J+7 sur PostgreSQL (table réelle prevision_prix)
 export const lirePrevisions = createTool({
   id: 'lire-previsions',
-  description: "Lit la prévision J+1 à J+7 d'un carburant pour un département (code 2 chiffres, ex. '83') dans PostgreSQL.",
+  description: "Lit la prévision J+7 d'un carburant ('Gazole' ou 'E10') pour un département (code ex. '83' ou nom ex. 'Var') dans prevision_prix.",
   inputSchema: z.object({
-    departement: z.string().nullish().describe("Code du département à 2 chiffres (ex. '83')"),
+    departement: z.string().nullish().describe("Code département à 2 chiffres (ex. '83') ou nom (ex. 'Var')"),
     carburant: Carburant.nullish().describe('Carburant (défaut Gazole)'),
   }),
   outputSchema: z.object({
@@ -515,10 +522,13 @@ export const lirePrevisions = createTool({
     departement: z.string().optional(),
     carburant: z.string().optional(),
     dateCalcul: z.string().nullable(),
-    modeleRetenu: z.string().nullable(),
-    maeRetenu: z.number().nullable(),
-    maeNaive: z.number().nullable(),
-    jours: z.array(z.object({ date: z.string(), horizon: z.number(), prix: z.number(), bas: z.number(), haut: z.number() })),
+    previsions: z.array(
+      z.object({
+        horizon: z.string(),
+        zone: z.string(),
+        prixPrevu: z.number(),
+      }),
+    ),
   }),
   execute: trace('lire-previsions', async ({ departement, carburant }) => {
     const dep = normaliserDepartement(departement)
@@ -527,12 +537,9 @@ export const lirePrevisions = createTool({
       return {
         disponible: false,
         carburant: carb,
-        raison: "Code département manquant ou invalide (attendu : 2 chiffres, ex. '83').",
+        raison: "Département manquant ou invalide (attendu : code '83' ou nom 'Var').",
         dateCalcul: null,
-        modeleRetenu: null,
-        maeRetenu: null,
-        maeNaive: null,
-        jours: [],
+        previsions: [],
       }
     }
     if (!estBaseConfiguree()) {
@@ -543,50 +550,42 @@ export const lirePrevisions = createTool({
         carburant: carb,
         raison: "Les prévisions à 7 jours nécessitent la base PostgreSQL (non configurée actuellement).",
         dateCalcul: null,
-        modeleRetenu: null,
-        maeRetenu: null,
-        maeNaive: null,
-        jours: [],
+        previsions: [],
       }
     }
 
     try {
-      const rows = await lire<any>(
-        `SELECT date_calcul::text, date_cible::text, horizon_j, modele, prix_prevu::float, borne_basse::float, borne_haute::float, mae::float, modele_retenu
-         FROM prevision_prix WHERE id_departement = $1 AND carburant_id = $2
-           AND date_calcul = (SELECT max(date_calcul) FROM prevision_prix WHERE id_departement = $1 AND carburant_id = $2)
-         ORDER BY horizon_j LIMIT 14`,
-        [dep, ID_CARBURANT[carb]],
+      const estCode = /^(\d{2}|2A|2B|97\d)$/i.test(dep)
+      const motifZone = estCode ? `${dep.toUpperCase()} - %` : `%${dep}%`
+      const rows = await lire<{ date_calcul: string; horizon: string; zone: string; prix_prevu: number }>(
+        `SELECT date_calcul::text, horizon, zone, prix_prevu::float AS prix_prevu
+         FROM prevision_prix
+         WHERE carburant = $1
+           AND zone ILIKE $2
+           AND date_calcul = (SELECT max(date_calcul) FROM prevision_prix WHERE carburant = $1 AND zone ILIKE $2)
+         ORDER BY horizon, zone
+         LIMIT 5`,
+        [carb, motifZone],
       )
-      const retenus = rows.filter(r => r.modele_retenu)
-      const naive = rows.filter(r => r.modele === 'naive')
-      if (!retenus.length) {
+      if (!rows.length) {
         return {
           disponible: false,
           departement: dep,
           carburant: carb,
-          raison: `Aucune prévision disponible en base pour le ${carb} dans le département ${dep}.`,
-          dateCalcul: rows[0]?.date_calcul ?? null,
-          modeleRetenu: null,
-          maeRetenu: null,
-          maeNaive: null,
-          jours: [],
+          raison: `Aucune prévision disponible en base pour le ${carb} dans la zone « ${dep} » (prévisions disponibles uniquement pour Gazole et E10 en métropole).`,
+          dateCalcul: null,
+          previsions: [],
         }
       }
       return {
         disponible: true,
         departement: dep,
         carburant: carb,
-        dateCalcul: rows[0]?.date_calcul ?? null,
-        modeleRetenu: retenus[0]?.modele ?? null,
-        maeRetenu: retenus.reduce((s, r) => s + r.mae, 0) / retenus.length,
-        maeNaive: naive.length ? naive.reduce((s, r) => s + r.mae, 0) / naive.length : null,
-        jours: retenus.slice(0, 7).map(r => ({
-          date: r.date_cible,
-          horizon: r.horizon_j,
-          prix: r.prix_prevu,
-          bas: r.borne_basse,
-          haut: r.borne_haute,
+        dateCalcul: rows[0].date_calcul,
+        previsions: rows.map(r => ({
+          horizon: r.horizon,
+          zone: r.zone,
+          prixPrevu: r.prix_prevu,
         })),
       }
     } catch (err) {
@@ -601,10 +600,7 @@ export const lirePrevisions = createTool({
         carburant: carb,
         raison: messageErreurPg(err),
         dateCalcul: null,
-        modeleRetenu: null,
-        maeRetenu: null,
-        maeNaive: null,
-        jours: [],
+        previsions: [],
       }
     }
   }),
