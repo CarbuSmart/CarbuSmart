@@ -1,0 +1,44 @@
+# Réévaluation des agents sur les 20 questions (US-4.3), avec le vrai modèle de langage.
+# Lancement manuel uniquement (Actions → Évaluation agents → Run workflow) : chaque passage coûte quelques centimes.
+# Secrets à créer par l'équipe dans GitHub (Settings → Secrets → Actions) : EVAL_DATABASE_URL (rôle reader, base de préprod)
+# et GROQ_API_KEY ou MISTRAL_API_KEY. Aucune clé n'est écrite dans ce fichier.
+name: Évaluation agents
+# + batterie d'injections de prompt (agents/eval/injections.ts)
+
+on:
+  workflow_dispatch:
+    inputs:
+      modele:
+        description: 'Modèle (fournisseur/modèle)'
+        default: 'groq/openai/gpt-oss-120b'
+
+permissions:
+  contents: read
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CARBUSMART_MODEL: ${{ inputs.modele }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
+      READER_DATABASE_URL: ${{ secrets.EVAL_DATABASE_URL }}
+      MASTRA_DATABASE_URL: ${{ secrets.EVAL_MASTRA_DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - working-directory: agents
+        run: npm ci --no-audit --no-fund && npm run eval
+      - name: Injections de prompt (24 attaques)
+        if: always()
+        working-directory: agents
+        run: npm run injections
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: resultats-eval
+          path: |
+            agents/eval/resultats.*
+            agents/eval/injections.md

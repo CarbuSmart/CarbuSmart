@@ -1,0 +1,117 @@
+# Intégration continue CarbuSmart : à chaque PR (et push sur main/site-web), tous les tests automatisés.
+# Base PostgreSQL éphémère : schéma 02 + migrations 06/07/08 (rejouées 2 fois = idempotence) + jeu d'essai du Var.
+# Aucun secret nécessaire : les agents tournent avec le modèle simulé (CARBUSMART_MODEL=mock).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, site-web]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PGHOST: localhost
+  PGUSER: postgres
+  PGPASSWORD: postgres
+  CARBUSMART_MODEL: mock
+  READER_DATABASE_URL: postgresql://reader_datacarbu:ci@localhost:5432/datacarbu_test
+  MASTRA_DATABASE_URL: postgresql://mastra_datacarbu:ci@localhost:5432/datacarbu_test
+  AGENT_SQL_DATABASE_URL: postgresql://agent_sql_datacarbu:ci@localhost:5432/datacarbu_test
+  APP_DATABASE_URL: postgresql://app_datacarbu:ci@localhost:5432/datacarbu_test
+  ADMIN_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/datacarbu_test
+  TEST_DATABASE_URL: host=localhost dbname=datacarbu_test user=postgres password=postgres
+
+jobs:
+  tests:
+    name: Tests (ETL, API, agents, web, E2E)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12', cache: pip, cache-dependency-path: etl/requirements-collecte.txt }
+
+      - name: Base de test (schéma + migrations + jeu d'essai)
+        run: |
+          sudo apt-get install -y -qq postgresql-client >/dev/null
+          tests/ci/creer_base.sh
+          # mots de passe jetables, propres à la CI
+          for r in reader_datacarbu mastra_datacarbu agent_sql_datacarbu app_datacarbu; do
+            psql -qc "ALTER ROLE $r PASSWORD 'ci'"
+          done
+
+      - name: Agents (Mastra) — outils, workflows, sécurité SQL, budget
+        working-directory: agents
+        run: npm ci --no-audit --no-fund && npm run typecheck && npm test
+
+      - name: ETL (collecte, prévisions, supervision)
+        working-directory: etl
+        run: |
+          pip install -q -r requirements-collecte.txt pytest
+          python -m pytest -q tests
+
+      - name: API (NestJS) — fonctionnel et sécurité OWASP
+        working-directory: plateforme/api
+        run: npm ci --no-audit --no-fund && npm test
+
+      - name: Web (React) — tests unitaires et build
+        working-directory: plateforme/web
+        run: npm ci --no-audit --no-fund && npm test && npm run build
+
+      - name: E2E (Playwright, ordinateur + téléphone, RGAA axe)
+        working-directory: plateforme/e2e
+        env:
+          CI: 'true'
+          DATE_REFERENCE: '2026-01-31 20:00'
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          npx playwright test
+
+      - name: Rapport E2E
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapport-e2e
+          path: |
+            plateforme/e2e/rapport
+            plateforme/e2e/test-results
+          retention-days: 7
+
+  securite:
+    name: Sécurité (secrets, dépendances)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 } # tout l'historique Git, pour la recherche de secrets
+      - name: Secrets dans le code et l'historique (gitleaks)
+        run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.24.3 git /repo --redact --no-banner -v
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Dépendances Node en production (bloque sur Haute/Critique)
+        run: |
+          for d in agents plateforme/api plateforme/web; do
+            echo "== $d"; (cd $d && npm audit --omit=dev --audit-level=high)
+          done
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: Dépendances Python (pip-audit)
+        run: pip install -q pip-audit && pip-audit -r etl/requirements-collecte.txt
