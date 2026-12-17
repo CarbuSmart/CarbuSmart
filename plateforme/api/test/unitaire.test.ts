@@ -3,6 +3,7 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { instantReference } from '../src/db'
 import { AnalyseController, AnalyseService } from '../src/analyse'
+import { pseudonymiserUtilisateur, rolePrincipal } from '../src/assistant'
 import { choisirMoinsChere, classer, RechercheZ, StationsService, valider } from '../src/stations'
 
 describe('instantReference (#15)', () => {
@@ -123,5 +124,17 @@ describe('classer, choisirMoinsChere et cache pointsCarte (#3, #2)', () => {
     const p3: any = await svc.pointsCarte('Gazole')
     assert.equal(appelsStations, 2)
     assert.notEqual(p3.stations[0].p, p1.stations[0].p)
+  })
+})
+
+describe('pseudonymiserUtilisateur et rolePrincipal (#6, #7)', () => {
+  it('pseudonymise le sub Keycloak et sélectionne le rôle le plus élevé', () => {
+    const raw = 'sub-keycloak-alice-999'
+    const p = pseudonymiserUtilisateur(raw)
+    assert.match(p, /^usr_[0-9a-f]{16}$/)
+    assert.notEqual(p, raw)
+    assert.equal(p, pseudonymiserUtilisateur(raw))
+    assert.equal(rolePrincipal(['conducteur', 'gestionnaire']), 'gestionnaire')
+    assert.equal(rolePrincipal(['conducteur']), 'conducteur')
   })
 })

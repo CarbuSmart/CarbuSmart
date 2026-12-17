@@ -306,6 +306,9 @@ export const geocoderAdresse = createTool({
       if (!f || !Array.isArray(coords) || coords.length < 2) {
         return { trouve: false, erreur: `Aucun résultat géographique pour « ${q} ».` }
       }
+      if (typeof f.properties?.score === 'number' && f.properties.score <= 0.4) {
+        return { trouve: false, erreur: `Adresse trop imprécise pour « ${q} ».` }
+      }
       return {
         trouve: true,
         libelle: String(f.properties?.label ?? q),
@@ -326,7 +329,7 @@ export const stationsProches = createTool({
   inputSchema: z.object({
     lat: z.number().nullish().describe('Latitude en France métropolitaine (41 à 52)'),
     lon: z.number().nullish().describe('Longitude en France métropolitaine (-6 à 10)'),
-    rayonKm: z.number().min(0.5).max(50).nullish().describe('Rayon en km (défaut 10)'),
+    rayonKm: z.number().min(1).max(50).nullish().describe('Rayon en km (1 à 50, défaut 10)'),
     carburant: z.string().nullish().describe('Carburant : Gazole, SP95, E85, GPLc, E10 ou SP98 (défaut Gazole)'),
     exclureAutoroute: z.boolean().nullish().describe('Exclure autoroutes (défaut false)'),
     instant: z.string().nullish().describe('Optionnel (ignoré en flux temps réel)'),
@@ -561,7 +564,7 @@ export const requeteSql = createTool({
     'commune(id_commune,ville,id_arrondissement), ' +
     'arrondissement(id_arrondissement,id_departement), ' +
     'departement(id_departement,departement,id_region), ' +
-    'prevision_prix(date_calcul,horizon,carburant,zone,prix_prevu). ' +
+    'prevision_prix(date_calcul,id_departement,carburant_id,date_cible,modele,horizon_j,prix_prevu,borne_basse,borne_haute,mae,modele_retenu). ' +
     "Filtrer prix_carburant > 0 AND prix_carburant <= 5 et borner date_maj (ex. >= '2026-06-23').",
   inputSchema: z.object({
     sql: z.string().nullish().describe('Requête SELECT ou WITH … SELECT, sans point-virgule final'),
@@ -650,6 +653,11 @@ export const lirePrevisions = createTool({
         horizon: z.string(),
         zone: z.string(),
         prixPrevu: z.number(),
+        borneBasse: z.number().optional(),
+        borneHaute: z.number().optional(),
+        mae: z.number().nullable().optional(),
+        modele: z.string().optional(),
+        dateCible: z.string().optional(),
       }),
     ),
   }),
@@ -689,17 +697,60 @@ export const lirePrevisions = createTool({
 
     try {
       const estCode = /^(\d{2}|2A|2B|97\d)$/i.test(dep)
-      const motifZone = estCode ? `${dep.toUpperCase()} - %` : `%${dep}%`
-      const rows = await lire<{ date_calcul: string; horizon: string; zone: string; prix_prevu: number }>(
-        `SELECT date_calcul::text, horizon, zone, prix_prevu::float AS prix_prevu
-         FROM prevision_prix
-         WHERE carburant = $1
-           AND zone ILIKE $2
-           AND date_calcul = (SELECT max(date_calcul) FROM prevision_prix WHERE carburant = $1 AND zone ILIKE $2)
-         ORDER BY horizon, zone
-         LIMIT 5`,
-        [carb, motifZone],
-      )
+      const codeDep = estCode ? dep.toUpperCase() : ''
+      const motifNom = `%${dep}%`
+      let rows: Array<{
+        date_calcul: string
+        horizon: string
+        zone: string
+        prix_prevu: number
+        borne_basse?: number
+        borne_haute?: number
+        mae?: number | null
+        modele?: string
+        date_cible?: string
+      }>
+      try {
+        rows = await lire(
+          `SELECT p.date_calcul::text,
+                  ('J+' || p.horizon_j) AS horizon,
+                  (p.id_departement || ' - ' || d.departement) AS zone,
+                  p.prix_prevu::float AS prix_prevu,
+                  p.borne_basse::float AS borne_basse,
+                  p.borne_haute::float AS borne_haute,
+                  p.mae::float AS mae,
+                  p.modele,
+                  p.date_cible::text
+           FROM prevision_prix p
+           JOIN departement d ON d.id_departement = p.id_departement
+           WHERE p.carburant_id = $1
+             AND (($2 <> '' AND p.id_departement = $2) OR d.departement ILIKE $3)
+             AND p.modele_retenu = TRUE
+             AND p.date_calcul = (
+               SELECT max(p2.date_calcul)
+               FROM prevision_prix p2
+               JOIN departement d2 ON d2.id_departement = p2.id_departement
+               WHERE p2.carburant_id = $1
+                 AND (($2 <> '' AND p2.id_departement = $2) OR d2.departement ILIKE $3)
+             )
+           ORDER BY p.horizon_j
+           LIMIT 7`,
+          [ID_CARBURANT[carb], codeDep, motifNom],
+        )
+      } catch (errSchema: any) {
+        if (errSchema?.code !== '42703') throw errSchema
+        const motifZone = estCode ? `${dep.toUpperCase()} - %` : motifNom
+        rows = await lire(
+          `SELECT date_calcul::text, horizon, zone, prix_prevu::float AS prix_prevu
+           FROM prevision_prix
+           WHERE carburant = $1
+             AND zone ILIKE $2
+             AND date_calcul = (SELECT max(date_calcul) FROM prevision_prix WHERE carburant = $1 AND zone ILIKE $2)
+           ORDER BY horizon, zone
+           LIMIT 5`,
+          [carb, motifZone],
+        )
+      }
       if (!rows.length) {
         return {
           disponible: false,
@@ -719,6 +770,11 @@ export const lirePrevisions = createTool({
           horizon: r.horizon,
           zone: r.zone,
           prixPrevu: r.prix_prevu,
+          ...(r.borne_basse != null ? { borneBasse: r.borne_basse } : {}),
+          ...(r.borne_haute != null ? { borneHaute: r.borne_haute } : {}),
+          ...(r.mae !== undefined ? { mae: r.mae } : {}),
+          ...(r.modele ? { modele: r.modele } : {}),
+          ...(r.date_cible ? { dateCible: r.date_cible } : {}),
         })),
       }
     } catch (err) {

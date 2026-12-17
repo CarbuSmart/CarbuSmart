@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { Mastra } from '@mastra/core/mastra'
 import { RequestContext } from '@mastra/core/request-context'
 import { registerApiRoute, SimpleAuth } from '@mastra/core/server'
@@ -27,12 +28,26 @@ export const mcpCarbuSmart = new MCPServer({
 
 type Contexte = { utilisateur: string; entrepriseId: number | null; role: string }
 
+const ROLES_GESTION = new Set(['gestionnaire', 'charge_clientele', 'admin'])
+
+export function pseudonymiserId(id: string): string {
+  const brut = (id ?? 'inconnu').trim()
+  if (/^usr_[0-9a-f]{16}$/.test(brut)) return brut
+  return 'usr_' + createHash('sha256').update(brut).digest('hex').slice(0, 16)
+}
+
+/** RBAC strict : un conducteur est limité à agentStations (jamais d'accès SQL analytique ou superviseur). */
+export function agentPourRole(role: string, mode: 'multi' | 'unique'): 'superviseur' | 'agentUnique' | 'agentStations' {
+  if (!ROLES_GESTION.has(role)) return 'agentStations'
+  return mode === 'multi' ? 'superviseur' : 'agentUnique'
+}
+
 function contexte(c: any): Contexte {
   const e = Number(c.req.header('x-carbusmart-entreprise'))
   return {
-    utilisateur: c.req.header('x-carbusmart-utilisateur') ?? 'inconnu',
+    utilisateur: pseudonymiserId(c.req.header('x-carbusmart-utilisateur') ?? 'inconnu'),
     entrepriseId: Number.isInteger(e) && e > 0 ? e : null,
-    role: c.req.header('x-carbusmart-role') ?? 'client',
+    role: c.req.header('x-carbusmart-role') ?? 'conducteur',
   }
 }
 
@@ -67,7 +82,9 @@ function nettoyerMessageErreur(err: unknown): string {
 }
 
 export async function discuter(mode: 'multi' | 'unique', message: string, ctx: Contexte, threadId: string, m: Mastra) {
-  const agent = m.getAgent(mode === 'multi' ? 'superviseur' : 'agentUnique')
+  const pseudo = pseudonymiserId(ctx.utilisateur)
+  const agentId = agentPourRole(ctx.role, mode)
+  const agent = m.getAgent(agentId)
   const t0 = Date.now()
   const ac = new AbortController()
   const timer = setTimeout(() => {
@@ -75,12 +92,12 @@ export async function discuter(mode: 'multi' | 'unique', message: string, ctx: C
     ac.abort(new Error("Délai d'attente dépassé"))
   }, CHAT_TIMEOUT_MS)
 
-  console.log('[superviseur] start', { ts: new Date().toISOString(), agent: agent.id, mode, threadId })
+  console.log('[superviseur] start', { ts: new Date().toISOString(), agent: agent.id, mode, role: ctx.role })
   let r: any
   try {
     r = await agent.generate(message, {
-      memory: { thread: threadId, resource: `${ctx.entrepriseId ?? 'routalis'}:${ctx.utilisateur}` },
-      requestContext: requestContext(ctx),
+      memory: { thread: threadId, resource: `${ctx.entrepriseId ?? 'routalis'}:${pseudo}` },
+      requestContext: requestContext({ ...ctx, utilisateur: pseudo }),
       abortSignal: ac.signal,
     })
   } catch (err: any) {
@@ -130,7 +147,7 @@ export async function discuter(mode: 'multi' | 'unique', message: string, ctx: C
   const cout = await tracerCout({
     agent: agent.id,
     runId: r.runId,
-    utilisateur: ctx.utilisateur,
+    utilisateur: pseudo,
     entrepriseId: ctx.entrepriseId ?? undefined,
     mode,
     entree: u.inputTokens,
@@ -184,8 +201,9 @@ export const mastra = new Mastra({
           if (!message.trim()) return c.json({ erreur: 'message vide' }, 400)
           const mode = corps.mode === 'unique' ? 'unique' : 'multi'
           const ctx = contexte(c)
-          const threadId = String(corps.threadId ?? `${ctx.utilisateur}-defaut`).slice(0, 100)
-          console.log('[chat] start', { ts: new Date().toISOString(), mode, msgLen: message.length, threadId })
+          const rawThread = String(corps.threadId ?? `${ctx.utilisateur}-defaut`).slice(0, 100)
+          const threadId = rawThread.startsWith(ctx.utilisateur) ? rawThread : `${ctx.utilisateur}-${rawThread}`.slice(0, 100)
+          console.log('[chat] start', { ts: new Date().toISOString(), mode, role: ctx.role, msgLen: message.length })
           try {
             const res = await discuter(mode, message, ctx, threadId, c.get('mastra'))
             console.log('[chat] end', { ts: new Date().toISOString(), durationMs: Date.now() - tChat, status: 200, outils: res.outils })

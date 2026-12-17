@@ -1,8 +1,22 @@
 import { BadGatewayException, Body, Controller, ForbiddenException, Get, Injectable, Post } from '@nestjs/common'
+import { createHmac } from 'node:crypto'
 import { z } from 'zod'
-import { Roles, User, Utilisateur } from './auth'
+import { Role, Roles, User, Utilisateur } from './auth'
 import { Db, instantReference } from './db'
 import { valider } from './stations'
+
+/** Pseudonymise l'identifiant Keycloak avant tout envoi ou persistance côté Mastra (RGPD). */
+export function pseudonymiserUtilisateur(id: string): string {
+  const sel = process.env.PSEUDONYM_SALT ?? process.env.MASTRA_API_TOKEN ?? 'carbusmart-pseudo'
+  return 'usr_' + createHmac('sha256', sel).update(id).digest('hex').slice(0, 16)
+}
+
+export function rolePrincipal(roles: readonly Role[]): Role {
+  if (roles.includes('admin')) return 'admin'
+  if (roles.includes('charge_clientele')) return 'charge_clientele'
+  if (roles.includes('gestionnaire')) return 'gestionnaire'
+  return 'conducteur'
+}
 
 /**
  * Pont vers le serveur Mastra (réseau interne Coolify, jamais exposé) :
@@ -20,9 +34,9 @@ export class Mastra {
         headers: {
           'content-type': 'application/json',
           authorization: `Bearer ${process.env.MASTRA_API_TOKEN ?? ''}`,
-          'x-carbusmart-utilisateur': u.id, // identifiant technique Keycloak, aucun nom transmis
+          'x-carbusmart-utilisateur': pseudonymiserUtilisateur(u.id), // identifiant pseudonymisé, jamais le sub Keycloak brut
           'x-carbusmart-entreprise': String(u.entrepriseId ?? ''),
-          'x-carbusmart-role': u.roles[0] ?? 'conducteur',
+          'x-carbusmart-role': rolePrincipal(u.roles),
         },
         body: corps === undefined ? undefined : JSON.stringify(corps),
         signal: AbortSignal.timeout(Number(process.env.MASTRA_TIMEOUT_MS ?? 90000)),
@@ -57,7 +71,8 @@ export class AssistantController {
   @Post('assistant/chat')
   chat(@User() u: Utilisateur, @Body() b: unknown) {
     const { message, threadId } = valider(ChatZ, b)
-    return this.mastra.appeler('/carbusmart/chat', u, { message, mode: 'multi', threadId: threadId ? `${u.id}-${threadId}` : `${u.id}-defaut` })
+    const pseudo = pseudonymiserUtilisateur(u.id)
+    return this.mastra.appeler('/carbusmart/chat', u, { message, mode: 'multi', threadId: threadId ? `${pseudo}-${threadId}` : `${pseudo}-defaut` })
   }
 
   /** Écran de validation : un client ne voit que les actions de son entreprise, l'équipe Routalis voit tout. */

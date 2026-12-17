@@ -51,10 +51,16 @@ test('db.ts normalise postgresql+psycopg://, masque les secrets et bloque le SQL
   assert.match(messageErreurPg({ code: 'ECONNREFUSED', message: 'connect ECONNREFUSED' }), /injoignable/)
 })
 
-test('geocoder-adresse interroge API_ADRESSE_URL et gère les erreurs proprement', async () => {
+test('geocoder-adresse interroge API_ADRESSE_URL, applique le seuil score > 0.4 et gère les erreurs', async () => {
+  let scoreCourant: number | undefined
   const srv = createServer((_req, res) => {
     res.writeHead(200, { 'content-type': 'application/json' })
-    res.end(JSON.stringify({ features: [{ properties: { label: '83500 La Seyne-sur-Mer' }, geometry: { coordinates: [5.8788, 43.1007] } }] }))
+    res.end(JSON.stringify({
+      features: [{
+        properties: { label: '83500 La Seyne-sur-Mer', ...(scoreCourant !== undefined ? { score: scoreCourant } : {}) },
+        geometry: { coordinates: [5.8788, 43.1007] },
+      }],
+    }))
   })
   await new Promise<void>(r => srv.listen(0, '127.0.0.1', () => r()))
   const { port } = srv.address() as any
@@ -65,6 +71,11 @@ test('geocoder-adresse interroge API_ADRESSE_URL et gère les erreurs proprement
     assert.equal(ok.trouve, true)
     assert.equal(ok.lat, 43.1007)
     assert.equal(ok.lon, 5.8788)
+
+    scoreCourant = 0.25
+    const faible: any = await geocoderAdresse.execute!({ adresse: 'truc flou' }, ctx())
+    assert.equal(faible.trouve, false)
+    assert.match(faible.erreur, /imprécise/)
 
     const court: any = await geocoderAdresse.execute!({ adresse: null }, ctx())
     assert.equal(court.trouve, false)
