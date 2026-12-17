@@ -218,6 +218,39 @@ textarea.inp{height:auto;min-height:200px;line-height:1.5;resize:vertical;paddin
 main:focus{outline:none}
 
 .v{display:none}.v.on{display:block}
+
+/* Animations (discrètes, désactivées si l'utilisateur réduit les animations) */
+@keyframes cs-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes cs-fade{from{opacity:0}to{opacity:1}}
+@keyframes cs-pop{0%{opacity:0;transform:scale(.96)}100%{opacity:1;transform:none}}
+@keyframes cs-draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes cs-shimmer{from{background-position:-200% 0}to{background-position:200% 0}}
+@keyframes cs-slide{from{transform:translateY(24px);opacity:0}to{transform:none;opacity:1}}
+.v.on{animation:cs-in .32s cubic-bezier(.2,.7,.2,1) both}
+.v.on .panel,.v.on .kpis,.v.on .chat,.v.on .mapw{animation:cs-in .4s cubic-bezier(.2,.7,.2,1) both}
+.v.on .panel:nth-of-type(2){animation-delay:.04s}.v.on .panel:nth-of-type(3){animation-delay:.08s}
+.hero{animation:cs-pop .35s cubic-bezier(.2,.7,.2,1) both}
+.hero .price{animation:cs-in .45s .08s cubic-bezier(.2,.7,.2,1) both}
+.list li{animation:cs-in .35s cubic-bezier(.2,.7,.2,1) both}
+.list li:nth-child(2){animation-delay:.03s}.list li:nth-child(3){animation-delay:.06s}.list li:nth-child(4){animation-delay:.09s}.list li:nth-child(5){animation-delay:.12s}.list li:nth-child(6){animation-delay:.15s}.list li:nth-child(7){animation-delay:.18s}.list li:nth-child(n+8){animation-delay:.21s}
+.list li button,.top10 button,.cl button{transition:box-shadow .18s ease,transform .18s ease,background-color .18s ease}
+.list li button:hover{transform:translateY(-1px);box-shadow:0 0 0 1px var(--line),0 4px 12px rgba(27,27,25,.06)}
+.top10 button:hover,.cl button:hover{background:var(--line)}
+.btn,.seg button,.sugg button,.mtools button{transition:background-color .15s ease,color .15s ease,box-shadow .15s ease,transform .1s ease}
+.btn:active,.seg button:active,.sugg button:active,.mtools button:active{transform:scale(.97)}
+.nav a{transition:background-color .15s ease,color .15s ease,box-shadow .2s ease}
+.pc,.chip,.bd{transition:transform .15s ease}
+.bar .t i{transition:width .6s cubic-bezier(.2,.7,.2,1)}
+.v.on .bar .t i{animation:cs-grow .7s cubic-bezier(.2,.7,.2,1) both}
+@keyframes cs-grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.bar .t i{transform-origin:left center}
+#chart .ln{stroke-dasharray:1;animation:cs-draw .9s cubic-bezier(.4,0,.2,1) both}
+#chart .ar{animation:cs-fade .6s .3s both}
+.m{animation:cs-in .28s cubic-bezier(.2,.7,.2,1) both}
+.alert,.val,.res{animation:cs-pop .3s cubic-bezier(.2,.7,.2,1) both}
+.mload{background:linear-gradient(90deg,var(--subtle) 25%,var(--surface) 50%,var(--subtle) 75%);background-size:200% 100%;animation:cs-shimmer 1.4s linear infinite}
+@media(max-width:1100px){.fiche.open{animation:cs-slide .3s cubic-bezier(.2,.7,.2,1) both}}
+@media (prefers-reduced-motion:reduce){.v.on,.v.on *,.hero,.hero *,.list li,.m,.alert,.val,.res,.mload,#chart .ln,#chart .ar,.fiche.open{animation:none!important}.list li button:hover{transform:none}}
 </style>
 </head>
 <body>
@@ -478,7 +511,7 @@ function chart(){
   svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
   svg.innerHTML=ticks.map(t=>`<line x1="${p.l}" x2="${W-p.r}" y1="${Y(t)}" y2="${Y(t)}" stroke="var(--line)"/><text x="${p.l-8}" y="${Y(t)+4}" text-anchor="end" font-size="13" fill="var(--ink2)" style="font-family:var(--num)">${fp(t)}</text>`).join('')
    +[0,9,19,30].map(i=>`<text x="${X(i)}" y="${H-8}" text-anchor="${i?i===30?'end':'middle':'start'}" font-size="13" fill="var(--ink2)">${e[i][0].slice(8)}/01</text>`).join('')
-   +`<polyline points="${p.l},${H-p.b} ${pts} ${W-p.r},${H-p.b}" fill="var(--accfill)" fill-opacity=".12"/><polyline points="${pts}" fill="none" stroke="var(--acc)" stroke-width="3" stroke-linejoin="round"/>`
+   +`<polyline class="ar" points="${p.l},${H-p.b} ${pts} ${W-p.r},${H-p.b}" fill="var(--accfill)" fill-opacity=".12"/><polyline class="ln" pathLength="1" points="${pts}" fill="none" stroke="var(--acc)" stroke-width="3" stroke-linejoin="round"/>`
    +`<circle cx="${X(iMax)}" cy="${Y(v[iMax])}" r="6" fill="var(--acc)"/><text x="${Math.min(X(iMax),W-90)}" y="${Y(v[iMax])-12}" text-anchor="end" font-size="14" font-weight="700" fill="var(--ink)">${fp(v[iMax])} le ${e[iMax][0].slice(8)}/01</text>`;
   $('#chartnote').textContent='Moyenne de tous les relevés valides du jour dans le Var ('+fl.carb+'). Le 11/01 est un pic isolé, peu de relevés ce dimanche-là.';
 }
