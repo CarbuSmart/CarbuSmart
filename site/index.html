@@ -535,7 +535,7 @@ window.csVues=function(){const k=csSession();return k?CS_COMPTES[k].vues:CS_LIBR
     document.querySelectorAll('.nav a').forEach(a=>{a.hidden=!csVues().includes(a.dataset.v)});
   }
   function etape(n){$('#l-choix').hidden=n!==1;$('#l-etape2').hidden=n!==2;$('#l-err').hidden=true;
-    if(n===2){const c=CS_COMPTES[profil];$('#l-titre2').textContent='Connexion · '+c.role;$('#l-demo-nom').textContent='Compte '+c.role.toLowerCase()+' de démonstration';$('#l-demo-id').innerHTML=esc(c.mail)+'<br>Mot de passe fourni dans le Document Liens';$('#l-mail').value='';$('#l-mdp').value='';setTimeout(()=>$('#l-mail').focus(),0)}
+    if(n===2){const c=CS_COMPTES[profil];$('#l-titre2').textContent='Connexion · '+c.role;$('#l-demo-nom').textContent='Compte '+c.role.toLowerCase()+' de démonstration';const d=$('#l-demo-id');d.textContent=c.mail;d.appendChild(document.createElement('br'));d.appendChild(document.createTextNode('Mot de passe fourni dans le Document Liens'));$('#l-mail').value='';$('#l-mdp').value='';setTimeout(()=>$('#l-mail').focus(),0)}
     else setTimeout(()=>$('.carte-choix').focus(),0)}
   function vue(){
     const h=location.hash.slice(1),log=h==='connexion';
