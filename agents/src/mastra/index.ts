@@ -3,7 +3,7 @@ import { RequestContext } from '@mastra/core/request-context'
 import { registerApiRoute, SimpleAuth } from '@mastra/core/server'
 import { MCPServer } from '@mastra/mcp'
 import { agentAccompagnement, agentAnalyse, agentStations, agentUnique, stockage, superviseur } from './agents'
-import { initialiserTraces, tracerCout } from './lib/trace'
+import { initialiserTraces, tracerCout, budgetAtteint } from './lib/trace'
 import { geocoderAdresse, lirePrevisions, prixTempsReel, requeteSql, stationsProches } from './tools'
 import { rapportHebdo, surveillanceCollecte } from './workflows'
 
@@ -98,7 +98,10 @@ export const mastra = new Mastra({
     apiRoutes: [
       registerApiRoute('/carbusmart/sante', {
         method: 'GET', requiresAuth: false,
-        handler: async c => c.json({ ok: true }),
+        handler: async c => {
+          const b = await budgetAtteint()
+          return c.json({ ok: true, budget: { depenseJourEur: Math.round(b.depense * 10000) / 10000, plafondEur: b.plafond, atteint: b.atteint } })
+        },
       }),
 
       // Espace de discussion : agent superviseur (ou agent unique pour la comparaison)
@@ -108,6 +111,11 @@ export const mastra = new Mastra({
           const corps = await c.req.json().catch(() => ({}))
           const message = String(corps.message ?? '').slice(0, 2000)
           if (!message.trim()) return c.json({ erreur: 'message vide' }, 400)
+          const budget = await budgetAtteint()
+          if (budget.atteint) {
+            console.warn(`[budget] plafond quotidien atteint : ${budget.depense.toFixed(4)} € / ${budget.plafond} €`)
+            return c.json({ erreur: "L'assistant a atteint son budget du jour. Il sera de nouveau disponible demain." }, 503)
+          }
           const mode = corps.mode === 'unique' ? 'unique' : 'multi'
           const ctx = contexte(c)
           const threadId = String(corps.threadId ?? `${ctx.utilisateur}-defaut`).slice(0, 100)
