@@ -34,7 +34,7 @@ export async function tracerOutil(outil: string, entree: unknown, ctx: Contexte 
   }
 }
 
-/** Prix en euros par million de jetons (Mistral Small) : à ajuster sur la grille tarifaire en vigueur. */
+/** Prix en euros par million de jetons (Groq) : à ajuster sur la grille tarifaire en vigueur. */
 const PRIX_ENTREE = Number(process.env.PRIX_EUR_MILLION_ENTREE ?? '0.1')
 const PRIX_SORTIE = Number(process.env.PRIX_EUR_MILLION_SORTIE ?? '0.3')
 

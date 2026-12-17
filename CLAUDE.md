@@ -18,7 +18,7 @@ L'objectif métier est de réduire les coûts carburant tout en offrant une inte
 
 - **Base de données :** PostgreSQL 16+ (14 tables 3NF + `collecte`, `prevision_prix`, comptes clients).
 - **ETL & Data Science :** Python 3.12+ (`pandas`, `psycopg`, `sqlalchemy`, `requests`, `scipy`, `scikit-learn`).
-- **API & Agents IA :** API REST **NestJS** (TypeScript) ; Agents IA **Mastra** (TypeScript) avec **Mistral Small** (hébergement UE).
+- **API & Agents IA :** API REST **NestJS** (TypeScript) ; Agents IA **Mastra** (TypeScript) avec **Groq** (`@ai-sdk/groq`, configuré via `GROQ_MODEL` et `GROQ_API_KEY`).
 - **Front-end & Auth :** **React + TypeScript + Vite** (conformité **RGAA 4.1**) ; authentification **Keycloak**.
 - **Infra & Déploiement :** **Docker / Coolify** sur VPS OVHcloud France.
 
@@ -74,7 +74,7 @@ CarbuSmart/
 3. **Aucune écriture en base hors migrations et ETL** (le front passe uniquement par l'API REST ; les agents Mastra utilisent le rôle lecture seule `reader_datacarbu`) — *préserve l'intégrité du modèle 3NF et limite le périmètre d'impact.*
 4. **Conservation des prix aberrants (`<= 0` ou `> 5 €/L`) en base, mais exclusion systématique (`prix > 0 AND prix <= 5`) dans tous les calculs et affichages** — *assure la traçabilité d'audit tout en évitant de fausser les statistiques et alertes.*
 5. **Validation humaine obligatoire (Human-in-the-Loop)** avant tout envoi d'alerte ou rapport client par un agent ou workflow — *empêche les communications erronées ou hallucinations auprès des clients.*
-6. **Cloisonnement strict par `entreprise_id` et zéro donnée nominative transmise à l'API Mistral** — *garantit l'isolation multi-tenant et la conformité RGPD.*
+6. **Cloisonnement strict par `entreprise_id` et zéro donnée nominative transmise à l'API LLM (Groq)** — *garantit l'isolation multi-tenant et la conformité RGPD.*
 7. **Respect strict des maquettes Figma et du RGAA 4.1** (contrastes élevés pour lecture en plein soleil en < 10 s, aucun design IA générique) — *assure l'accessibilité et l'utilisabilité terrain pour les conducteurs et gestionnaires.*
 8. **Tests automatisés obligatoires** pour toute nouvelle fonctionnalité — *sécurise les évolutions continues sur une flotte critique de 38 000 véhicules.*
 

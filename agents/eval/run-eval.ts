@@ -3,7 +3,7 @@
  * Pour chaque question et chaque mode (agent unique / système multi-agents) :
  * réponse juste ou non, bons outils appelés ou non, temps, jetons et coût.
  *
- * Prérequis : MISTRAL_API_KEY, READER_DATABASE_URL, MASTRA_DATABASE_URL (traces des outils).
+ * Prérequis : GROQ_API_KEY, GROQ_MODEL, READER_DATABASE_URL, MASTRA_DATABASE_URL (traces des outils).
  * Lancement : npm run eval   ->  eval/resultats.md et eval/resultats.csv
  */
 import { writeFileSync } from 'node:fs'
@@ -104,8 +104,8 @@ async function outilsDuRun(depuis: Date, utilisateur: string) {
 }
 
 async function main() {
-  if (!process.env.MISTRAL_API_KEY && process.env.CARBUSMART_MODEL !== 'mock') {
-    console.error('MISTRAL_API_KEY manquante : renseignez la clé pour lancer l’évaluation.')
+  if ((!process.env.GROQ_API_KEY?.trim() || !process.env.GROQ_MODEL?.trim()) && process.env.CARBUSMART_MODEL !== 'mock') {
+    console.error('GROQ_API_KEY ou GROQ_MODEL manquante : renseignez les variables Groq pour lancer l’évaluation.')
     process.exit(2)
   }
   const base = new pg.Pool({ connectionString: process.env.READER_DATABASE_URL })
@@ -139,7 +139,7 @@ async function main() {
   }
   writeFileSync('eval/resultats.md', [
     `# Évaluation des agents CarbuSmart — ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`, '',
-    `Modèle : ${process.env.CARBUSMART_MODEL ?? 'mistral/mistral-small-latest'}. Bonnes réponses calculées en SQL au moment du test.`, '',
+    `Modèle : ${process.env.CARBUSMART_MODEL === 'mock' ? 'mock' : process.env.GROQ_MODEL}. Bonnes réponses calculées en SQL au moment du test.`, '',
     '| Système | Réponses justes | Bons outils | Temps moyen | Jetons moyens | Coût total |', '|---|---|---|---|---|---|',
     bilan('unique'), bilan('multi'), '',
     '| N° | Mode | Juste | Bons outils | Outils appelés | Attendu | Temps (ms) | Jetons | Coût (€) |', '|---|---|---|---|---|---|---|---|---|',
