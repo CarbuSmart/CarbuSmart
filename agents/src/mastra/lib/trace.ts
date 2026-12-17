@@ -72,3 +72,27 @@ export function trace<I, O>(outil: string, fn: (entree: I, ctx: any) => Promise<
     }
   }
 }
+
+/**
+ * Plafond de dépense quotidien du modèle de langage (durcissement, recette décembre 2026).
+ * COUT_MAX_JOUR_EUR (défaut 2 €) : au-delà, l'assistant refuse les nouvelles questions jusqu'à minuit (heure de Paris).
+ * Sans base de traces, on ne peut pas compter : on laisse passer et l'API garde sa limite par utilisateur.
+ */
+export async function depenseDuJour(): Promise<number> {
+  if (!process.env.MASTRA_DATABASE_URL) return 0
+  const r = await traces.query(
+    `SELECT coalesce(sum(cout_eur), 0)::float AS total FROM mastra.cout_appel
+      WHERE appele_le >= date_trunc('day', now() AT TIME ZONE 'Europe/Paris') AT TIME ZONE 'Europe/Paris'`)
+  return Number(r.rows[0]?.total ?? 0)
+}
+
+export function plafondJour(): number {
+  const v = Number(process.env.COUT_MAX_JOUR_EUR ?? '2')
+  return Number.isFinite(v) && v > 0 ? v : 2
+}
+
+export async function budgetAtteint(): Promise<{ atteint: boolean; depense: number; plafond: number }> {
+  const plafond = plafondJour()
+  const depense = await depenseDuJour().catch(() => 0)
+  return { atteint: depense >= plafond, depense, plafond }
+}
