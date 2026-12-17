@@ -9,7 +9,8 @@
     "start": "node .mastra/output/index.mjs",
     "typecheck": "tsc -p .",
     "test": "node --import tsx --test test/*.test.ts",
-    "eval": "tsx eval/run-eval.ts"
+    "eval": "tsx eval/run-eval.ts",
+    "injections": "tsx eval/injections.ts"
   },
   "keywords": [],
   "author": "",
