@@ -54,7 +54,7 @@ const faux = http.createServer((req, res) => {
 
 let app: INestApplication
 let srv: any
-const admin = new Pool({ connectionString: 'postgresql://postgres@localhost:5432/datacarbu_test' })
+const admin = new Pool({ connectionString: process.env.ADMIN_TEST_DATABASE_URL ?? 'postgresql://postgres@localhost:5432/datacarbu_test' })
 
 before(async () => {
   await new Promise<void>(r => faux.listen(0, '127.0.0.1', () => r()))
@@ -109,7 +109,7 @@ describe('Stations', () => {
   })
   it('fiche station et points de la carte', async () => {
     const r = await request(srv).get('/api/stations/carte?carburant=SP98').set(auth('conducteur')).expect(200)
-    assert.ok(r.body.stations.length > 1000)
+    assert.ok(r.body.stations.length > 100) // CI : jeu d'essai du Var ; base complète : plusieurs milliers
     assert.ok(r.body.stations.every((s: any) => s.p > 0 && s.p <= 5))
     const f = await request(srv).get(`/api/stations/${r.body.stations[0].id}`).set(auth('conducteur')).expect(200)
     assert.ok(Array.isArray(f.body.prix) && Array.isArray(f.body.horaires))
