@@ -119,6 +119,7 @@ export async function chercherStations(o: {
   rayonKm: number
   carburant: CarburantNom
   exclureAutoroute: boolean
+  instant?: string
   limite?: number
 }): Promise<StationProche[]> {
   const col = COLONNE_CARBURANT[o.carburant]
@@ -249,6 +250,8 @@ export const stationsProches = createTool({
   }),
   execute: trace('stations-proches', async e => {
     const carburant = e.carburant ?? 'Gazole'
+    const exclureAutoroute = e.exclureAutoroute ?? false
+    const instant = e.instant ?? new Date().toISOString()
     if (e.lat == null || e.lon == null) {
       return {
         carburant,
@@ -262,7 +265,8 @@ export const stationsProches = createTool({
         lon: e.lon,
         rayonKm: e.rayonKm ?? 10,
         carburant,
-        exclureAutoroute: e.exclureAutoroute ?? false,
+        exclureAutoroute,
+        instant,
         limite: e.limite ?? 5,
       })
       return { carburant, stations }
@@ -448,9 +452,9 @@ export const requeteSql = createTool({
     }
 
     if (!estBaseConfiguree()) {
+      console.error('[requete-sql] READER_DATABASE_URL absente ou vide : connexion PostgreSQL désactivée.')
       const repli = await chargerDepJsonFallback(reqSql)
       if (repli) return repli
-      console.error('[requete-sql] Base PostgreSQL non configurée (READER_DATABASE_URL absente)')
       return {
         disponible: false,
         raison: "La base de données analytique PostgreSQL n'est pas configurée.",
@@ -475,17 +479,20 @@ export const requeteSql = createTool({
         }
       }
       return { disponible: true, source: 'postgres' as const, ...r }
-    } catch (e) {
-      const info = nettoyerErreurPg(e)
-      console.error('[requete-sql] Erreur:', info.code ?? 'SQL', info.message)
-      if (e instanceof RequeteRefusee) {
+    } catch (err) {
+      const info = nettoyerErreurPg(err)
+      console.error('[requete-sql] Erreur PostgreSQL:', {
+        code: info.code ?? 'UNKNOWN',
+        message: info.message,
+      })
+      if (err instanceof RequeteRefusee) {
         return { disponible: false, raison: info.message, colonnes: [], lignes: [], tronque: false }
       }
       const repli = await chargerDepJsonFallback(reqSql)
       if (repli) return repli
       return {
         disponible: false,
-        raison: messageErreurPg(e),
+        raison: messageErreurPg(err),
         colonnes: [],
         lignes: [],
         tronque: false,
@@ -529,7 +536,7 @@ export const lirePrevisions = createTool({
       }
     }
     if (!estBaseConfiguree()) {
-      console.error('[lire-previsions] Base PostgreSQL non configurée (READER_DATABASE_URL absente)')
+      console.error('[lire-previsions] READER_DATABASE_URL absente ou vide : prévisions PostgreSQL indisponibles.')
       return {
         disponible: false,
         departement: dep,
@@ -582,14 +589,17 @@ export const lirePrevisions = createTool({
           haut: r.borne_haute,
         })),
       }
-    } catch (e) {
-      const info = nettoyerErreurPg(e)
-      console.error('[lire-previsions] Erreur PG:', info.code ?? 'ERR', info.message)
+    } catch (err) {
+      const info = nettoyerErreurPg(err)
+      console.error('[lire-previsions] Erreur PostgreSQL:', {
+        code: info.code ?? 'UNKNOWN',
+        message: info.message,
+      })
       return {
         disponible: false,
         departement: dep,
         carburant: carb,
-        raison: messageErreurPg(e),
+        raison: messageErreurPg(err),
         dateCalcul: null,
         modeleRetenu: null,
         maeRetenu: null,
