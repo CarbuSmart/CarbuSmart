@@ -297,7 +297,7 @@ body.connexion .app,body.connexion .skip{display:none}
     <ul>
       <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Tout le site en accès libre, sans compte</li>
       <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>S'identifier affiche votre nom et votre rôle</li>
-      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Comptes de démonstration utilisateur et administrateur</li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Comptes de démonstration conducteur, gestionnaire de flotte et chargé de clientèle</li>
     </ul>
   </section>
   <section class="form" aria-labelledby="l-form">
@@ -307,14 +307,15 @@ body.connexion .app,body.connexion .skip{display:none}
       <h2 id="l-form" style="font-size:20px;line-height:28px;margin-bottom:4px">S'identifier</h2>
       <p class="muted" style="margin:0 0 16px">Choisissez votre type de compte.</p>
       <div class="choix">
-        <button type="button" class="carte-choix" data-profil="utilisateur"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span><b>Utilisateur</b>Conducteur ou client d'une flotte</span></button>
-        <button type="button" class="carte-choix" data-profil="admin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg><span><b>Administrateur</b>Équipe Routalis, chargé de clientèle</span></button>
+        <button type="button" class="carte-choix" data-profil="conducteur"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span><b>Conducteur</b>Recherche de stations, carte et assistant IA</span></button>
+        <button type="button" class="carte-choix" data-profil="gestionnaire"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h18M6 16l4-5 3 3 5-7"/></svg><span><b>Gestionnaire de flotte</b>Cockpit flotte, prévisions, simulateur et validations</span></button>
+        <button type="button" class="carte-choix" data-profil="charge_clientele"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg><span><b>Chargé de clientèle (Routalis)</b>Recommandations multi-entreprises et pilotage complet</span></button>
       </div>
     </div>
     <!-- Étape 2 : formulaire -->
     <div id="l-etape2" hidden>
       <button type="button" class="back" id="l-changer">← Changer de profil</button>
-      <h2 id="l-titre2" style="font-size:20px;line-height:28px;margin:8px 0 16px" tabindex="-1">Connexion utilisateur</h2>
+      <h2 id="l-titre2" style="font-size:20px;line-height:28px;margin:8px 0 16px" tabindex="-1">Connexion conducteur</h2>
       <form id="f-login" novalidate>
         <div class="field"><label for="l-mail">Adresse e-mail</label><input class="inp" id="l-mail" type="email" autocomplete="username" required></div>
         <div class="field"><label for="l-mdp">Mot de passe</label><div class="pw"><input class="inp" id="l-mdp" type="password" autocomplete="current-password" required><button type="button" id="l-voir" aria-controls="l-mdp" aria-pressed="false">Afficher</button></div></div>
@@ -322,8 +323,8 @@ body.connexion .app,body.connexion .skip{display:none}
         <button class="btn p" type="submit" style="width:100%">Se connecter</button>
       </form>
       <div class="demo" style="margin-top:20px">
-        <p class="demo-note"><b>Mode démonstration.</b> Ce compte est public et la vérification se fait dans le navigateur : ce n'est pas une vraie protection. La plateforme réelle utilise Keycloak.</p>
-        <div class="acc"><div><b id="l-demo-nom">Compte de démonstration</b><span id="l-demo-id"></span></div><button class="btn s" type="button" id="l-remplir">Remplir</button></div>
+        <p class="demo-note"><b>Mode démonstration.</b> Vérification locale par empreinte SHA-256 (aucun secret en clair dans le code). Saisissez le mot de passe du livrable <i>Document Liens</i>. La plateforme cible passe par Keycloak.</p>
+        <div class="acc"><div><b id="l-demo-nom">Compte de démonstration</b><span id="l-demo-id"></span></div><button class="btn s" type="button" id="l-remplir">Remplir l'e-mail</button></div>
       </div>
     </div>
   </section>
@@ -496,16 +497,37 @@ body.connexion .app,body.connexion .skip{display:none}
 </div>
 
 <script>
-// ===== Accès libre + connexion de démonstration (pas une vraie authentification : la plateforme réelle passe par Keycloak)
+// ===== Accès libre + connexion de démonstration (vérification locale SHA-256 : la plateforme cible passe par Keycloak)
 window.CS_COMPTES={
-  utilisateur:{mail:'utilisateur@carbusmart.demo',mdp:'Demo-Utilisateur-2026',nom:'Utilisateur démo',role:'Utilisateur',av:'UD',vues:['conducteur','carte','flotte','pro','assistant','guide']},
-  admin:{mail:'admin@carbusmart.demo',mdp:'Demo-Admin-2026',nom:'Administrateur démo',role:'Administrateur',av:'AD',vues:['conducteur','carte','flotte','pro','assistant','guide']}
+  conducteur:{mail:'conducteur@carbusmart.demo',mdpHash:'d74f0e8ea8941e48d27518cc7bc8a295847ac63a720582b954a970455016bffe',nom:'Conducteur démo',role:'Conducteur',av:'CD',accueil:'conducteur',vues:['conducteur','carte','assistant','guide']},
+  gestionnaire:{mail:'gestionnaire@carbusmart.demo',mdpHash:'e49e6dab7922b9c9f14de7e7de9a4473f17d56831d5dba57f437b4469617ac8a',nom:'Gestionnaire flotte démo',role:'Gestionnaire de flotte',av:'GF',accueil:'flotte',vues:['conducteur','carte','flotte','pro','assistant','guide']},
+  charge_clientele:{mail:'clientele@carbusmart.demo',mdpHash:'a21efa3d52f3aa00e3187b1d2983884149f286913c7e0125ab9d3e49ceac818f',nom:'Chargé de clientèle démo',role:'Chargé de clientèle · Routalis',av:'CC',accueil:'pro',vues:['conducteur','carte','flotte','pro','assistant','guide']}
 };
 const CS_LIBRE=['conducteur','carte','flotte','pro','assistant','guide'];
+function csSha256(str){
+  const K=[1116352408,1899447441,3049323471,3921009573,961987163,1508970993,2453635748,2870763221,3624381080,310598401,607225278,1426881987,1925078388,2162078206,2614888103,3248222580,3835390401,4022224774,264347078,604807628,770255983,1249150122,1555081692,1996064986,2554220882,2821834349,2952996808,3210313671,3336571891,3584528711,113926993,338241895,666307205,773529912,1294757372,1396182291,1695183700,1986661051,2177026350,2456956037,2730485921,2820302411,3259730800,3345764771,3516065817,3600352804,4094571909,275423344,430227734,506948616,659060556,883997877,958139571,1322822218,1537002063,1747873779,1955562222,2024104815,2227730452,2361852424,2428436474,2756734187,3204031479,3329325298];
+  const b=new TextEncoder().encode(str),l=b.length,n=((l+8)>>6)+1,w=new Int32Array(n*16);
+  for(let i=0;i<l;i++)w[i>>2]|=b[i]<<((3-(i&3))*8);
+  w[l>>2]|=0x80<<((3-(l&3))*8);w[n*16-1]=l*8;
+  let H=[1779033703,3144134277,1013904242,2773480762,1359893119,2600822924,528734635,1541459225];
+  const rotr=(x,s)=>(x>>>s)|(x<<(32-s));
+  for(let i=0;i<n*16;i+=16){
+    const W=new Int32Array(64);for(let t=0;t<16;t++)W[t]=w[i+t];
+    for(let t=16;t<64;t++)W[t]=((((rotr(W[t-2],17)^rotr(W[t-2],19)^(W[t-2]>>>10))+W[t-7])|0)+(((rotr(W[t-15],7)^rotr(W[t-15],18)^(W[t-15]>>>3))+W[t-16])|0))|0;
+    let[a,b0,c,d,e,f,g,h]=H;
+    for(let t=0;t<64;t++){
+      const T1=((((h+(rotr(e,6)^rotr(e,11)^rotr(e,25)))|0)+(((e&f)^(~e&g))+K[t])|0)+W[t])|0;
+      const T2=((rotr(a,2)^rotr(a,13)^rotr(a,22))+((a&b0)^(a&c)^(b0&c)))|0;
+      h=g;g=f;f=e;e=(d+T1)|0;d=c;c=b0;b0=a;a=(T1+T2)|0;
+    }
+    H=[(H[0]+a)|0,(H[1]+b0)|0,(H[2]+c)|0,(H[3]+d)|0,(H[4]+e)|0,(H[5]+f)|0,(H[6]+g)|0,(H[7]+h)|0];
+  }
+  return H.map(x=>(x>>>0).toString(16).padStart(8,'0')).join('');
+}
 window.csSession=function(){try{const k=sessionStorage.getItem('cs-session');return CS_COMPTES[k]?k:null}catch(e){return window._csK||null}};
 window.csVues=function(){const k=csSession();return k?CS_COMPTES[k].vues:CS_LIBRE};
 (function(){
-  const $=s=>document.querySelector(s);let profil='utilisateur',retour='#conducteur';
+  const $=s=>document.querySelector(s);let profil='conducteur',retour='#conducteur';
   function entete(){
     const k=csSession(),c=k&&CS_COMPTES[k];
     $('#u-nom').textContent=c?c.nom:'Visiteur';$('#u-role').textContent=c?c.role:'Accès libre';$('#u-av').textContent=c?c.av:'V';
@@ -513,7 +535,7 @@ window.csVues=function(){const k=csSession();return k?CS_COMPTES[k].vues:CS_LIBR
     document.querySelectorAll('.nav a').forEach(a=>{a.hidden=!csVues().includes(a.dataset.v)});
   }
   function etape(n){$('#l-choix').hidden=n!==1;$('#l-etape2').hidden=n!==2;$('#l-err').hidden=true;
-    if(n===2){const c=CS_COMPTES[profil];$('#l-titre2').textContent='Connexion '+(profil==='admin'?'administrateur':'utilisateur');$('#l-demo-nom').textContent='Compte '+c.role.toLowerCase()+' de démonstration';$('#l-demo-id').innerHTML=c.mail+'<br>Mot de passe : '+c.mdp;$('#l-mail').value='';$('#l-mdp').value='';setTimeout(()=>$('#l-mail').focus(),0)}
+    if(n===2){const c=CS_COMPTES[profil];$('#l-titre2').textContent='Connexion · '+c.role;$('#l-demo-nom').textContent='Compte '+c.role.toLowerCase()+' de démonstration';$('#l-demo-id').innerHTML=esc(c.mail)+'<br>Mot de passe fourni dans le Document Liens';$('#l-mail').value='';$('#l-mdp').value='';setTimeout(()=>$('#l-mail').focus(),0)}
     else setTimeout(()=>$('.carte-choix').focus(),0)}
   function vue(){
     const h=location.hash.slice(1),log=h==='connexion';
@@ -524,14 +546,18 @@ window.csVues=function(){const k=csSession();return k?CS_COMPTES[k].vues:CS_LIBR
   addEventListener('hashchange',e=>{if(location.hash!=='#connexion'&&e.oldURL&&!e.oldURL.endsWith('#connexion'))retour=location.hash||'#conducteur';vue()},true);
   document.querySelectorAll('[data-profil]').forEach(b=>b.addEventListener('click',()=>{profil=b.dataset.profil;etape(2)}));
   $('#l-changer').addEventListener('click',()=>etape(1));
-  $('#l-remplir').addEventListener('click',()=>{const c=CS_COMPTES[profil];$('#l-mail').value=c.mail;$('#l-mdp').value=c.mdp;$('#l-err').hidden=true;$('#f-login button[type=submit]').focus()});
+  $('#l-remplir').addEventListener('click',()=>{const c=CS_COMPTES[profil];$('#l-mail').value=c.mail;$('#l-err').hidden=true;$('#l-mdp').focus()});
   $('#l-voir').addEventListener('click',e=>{const i=$('#l-mdp'),v=i.type==='password';i.type=v?'text':'password';e.currentTarget.textContent=v?'Masquer':'Afficher';e.currentTarget.setAttribute('aria-pressed',v)});
   $('#f-login').addEventListener('submit',e=>{
-    e.preventDefault();const c=CS_COMPTES[profil],mail=$('#l-mail').value.trim().toLowerCase(),mdp=$('#l-mdp').value,err=$('#l-err');
+    e.preventDefault();const mail=$('#l-mail').value.trim().toLowerCase(),mdp=$('#l-mdp').value,err=$('#l-err');
     if(!mail||!mdp){err.textContent='Saisissez votre adresse e-mail et votre mot de passe.';err.hidden=false;return}
-    if(mail!==c.mail||mdp!==c.mdp){err.textContent='Adresse e-mail ou mot de passe incorrect pour un compte '+c.role.toLowerCase()+'.';err.hidden=false;$('#l-mdp').value='';$('#l-mdp').focus();return}
-    try{sessionStorage.setItem('cs-session',profil)}catch(x){window._csK=profil}
-    $('#l-mdp').value='';location.hash=profil==='admin'?'flotte':(CS_COMPTES[profil].vues.includes(retour.slice(1))?retour.slice(1):'conducteur');
+    const trouve=Object.entries(CS_COMPTES).find(([,v])=>v.mail===mail);
+    if(!trouve||csSha256('carbusmart-v1:'+trouve[1].mail+':'+mdp)!==trouve[1].mdpHash){err.textContent='Adresse e-mail ou mot de passe incorrect.';err.hidden=false;$('#l-mdp').value='';$('#l-mdp').focus();return}
+    const[kCible,cCible]=trouve;profil=kCible;
+    try{sessionStorage.setItem('cs-session',kCible)}catch(x){window._csK=kCible}
+    $('#l-mdp').value='';
+    const r=retour.slice(1);
+    location.hash=(cCible.accueil==='conducteur'&&cCible.vues.includes(r)&&r!=='conducteur'&&r!=='connexion')?r:cCible.accueil;
     setTimeout(()=>{const m=document.getElementById('main');m&&m.focus()},0);
   });
   const sortir=()=>{try{sessionStorage.removeItem('cs-session')}catch(x){window._csK=null}if(!CS_LIBRE.includes(location.hash.slice(1)))location.hash='conducteur';entete();dispatchEvent(new HashChangeEvent('hashchange'))};
@@ -842,7 +868,7 @@ loadMap();
 
 // ===== routing
 function route(){
-  const h=location.hash.slice(1);if(h==='connexion')return;const ok=window.csVues?csVues():['conducteur','carte','flotte','pro','assistant','guide'];if(['flotte','pro','assistant'].includes(h)&&!ok.includes(h)){location.hash='connexion';return}const v=ok.includes(h)?h:'conducteur';
+  const h=location.hash.slice(1);if(h==='connexion')return;const ok=window.csVues?csVues():['conducteur','carte','flotte','pro','assistant','guide'];const sess=window.csSession&&csSession();if(['flotte','pro','assistant'].includes(h)&&!ok.includes(h)){location.hash=sess&&CS_COMPTES[sess]?CS_COMPTES[sess].accueil:'connexion';return}const v=ok.includes(h)?h:'conducteur';
   document.querySelectorAll('.v').forEach(x=>x.classList.toggle('on',x.id==='v-'+v));
   document.querySelectorAll('.nav a').forEach(a=>a.dataset.v===v?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
   if(v==='flotte')chart();if(v==='carte'&&mp.data){fit();if(!mp.inited){home();mp.inited=true}draw()}
