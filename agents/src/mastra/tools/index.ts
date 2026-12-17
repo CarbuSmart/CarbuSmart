@@ -126,6 +126,78 @@ export type StationProche = {
   prix: number
   maj: string
   automate24?: boolean
+  ouverture?: 'ouvert' | 'inconnu'
+}
+
+const JOURS_FR = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'] as const
+
+function parserJson(v: unknown): any {
+  if (!v) return null
+  if (typeof v === 'object') return v
+  if (typeof v !== 'string') return null
+  try {
+    return JSON.parse(v)
+  } catch {
+    return null
+  }
+}
+
+function hhmmVersMinutes(val: unknown): number | null {
+  const m = /^(\d{1,2})[.:h](\d{2})$/.exec(String(val ?? '').trim())
+  if (!m) return null
+  return Number(m[1]) * 60 + Number(m[2])
+}
+
+function plagesDuJour(jourObj: any): Array<[number, number]> {
+  if (!jourObj || jourObj['@ferme'] === '1') return []
+  const brut = jourObj.horaire
+  const arr = Array.isArray(brut) ? brut : brut ? [brut] : []
+  const out: Array<[number, number]> = []
+  for (const p of arr) {
+    const o = hhmmVersMinutes(p?.['@ouverture'])
+    const f = hhmmVersMinutes(p?.['@fermeture'])
+    if (o !== null && f !== null) out.push([o, f])
+  }
+  if (out.length === 1 && out[0][0] === 0 && out[0][1] === 0) return [[0, 1440]]
+  return out
+}
+
+export function evaluerOuvertureOpenData(rec: any, instantIso: string): 'ouvert' | 'ferme' | 'inconnu' {
+  const hor = parserJson(rec?.horaires)
+  if (rec?.horaires_automate_24_24 === 'Oui' || hor?.['@automate-24-24'] === '1') {
+    return 'ouvert'
+  }
+  const joursRaw = hor?.jour
+  const jours: any[] = Array.isArray(joursRaw) ? joursRaw : joursRaw ? [joursRaw] : []
+  if (!jours.length) return 'inconnu'
+
+  const d = new Date(instantIso)
+  const parisStr = Number.isNaN(d.getTime())
+    ? new Date().toLocaleString('sv-SE', { timeZone: 'Europe/Paris' })
+    : d.toLocaleString('sv-SE', { timeZone: 'Europe/Paris' })
+  const [datePart, timePart] = parisStr.split(' ')
+  const [hh, mm] = (timePart ?? '12:00').split(':').map(Number)
+  const minutes = (hh || 0) * 60 + (mm || 0)
+  const jourIdx = new Date(`${datePart}T12:00:00Z`).getUTCDay()
+  const nomAuj = JOURS_FR[jourIdx]
+  const nomHier = JOURS_FR[(jourIdx + 6) % 7]
+
+  const jHier = jours.find(j => j?.['@nom'] === nomHier)
+  for (const [o, f] of plagesDuJour(jHier)) {
+    if (f < o && minutes <= f) return 'ouvert'
+  }
+
+  const jAuj = jours.find(j => j?.['@nom'] === nomAuj)
+  if (!jAuj) return 'inconnu'
+  if (jAuj['@ferme'] === '1') return 'ferme'
+  const plages = plagesDuJour(jAuj)
+  if (!plages.length) return 'inconnu'
+  for (const [o, f] of plages) {
+    if (o <= f ? minutes >= o && minutes <= f : minutes >= o || minutes <= f) {
+      return 'ouvert'
+    }
+  }
+  return 'ferme'
 }
 
 /** Recherche temps réel de stations autour de (lat, lon) via API_PRIX_URL. */
@@ -140,6 +212,8 @@ export async function chercherStations(o: {
 }): Promise<StationProche[]> {
   const col = COLONNE_CARBURANT[o.carburant]
   const limite = Math.min(Math.max(1, o.limite ?? 5), 5)
+  const instant = o.instant ?? new Date().toISOString()
+  const refMs = Date.parse(instant)
   const clauses = [
     `within_distance(geom, geom'POINT(${o.lon} ${o.lat})', ${o.rayonKm}km)`,
     `${col}_prix > 0`,
@@ -159,13 +233,14 @@ export async function chercherStations(o: {
     'geom',
     `${col}_prix`,
     `${col}_maj`,
+    'horaires',
     'horaires_automate_24_24',
   ].join(',')
 
   const url =
     `${urlApiPrix()}?where=${encodeURIComponent(clauses.join(' AND '))}` +
     `&order_by=${encodeURIComponent(`${col}_prix ASC`)}` +
-    `&limit=${limite}` +
+    `&limit=20` +
     `&select=${encodeURIComponent(select)}`
 
   const j = await httpJson(url, timeoutApiMs(8000))
@@ -177,6 +252,16 @@ export async function chercherStations(o: {
     const sLat = Number(rec?.geom?.lat)
     const sLon = Number(rec?.geom?.lon)
     if (!(prix > 0 && prix <= 5) || !Number.isFinite(sLat) || !Number.isFinite(sLon)) continue
+
+    const majRaw = String(rec?.[`${col}_maj`] ?? '')
+    const majMs = Date.parse(majRaw)
+    if (Number.isFinite(refMs) && Number.isFinite(majMs) && refMs - majMs > 7 * 864e5) continue
+
+    const ouverture = evaluerOuvertureOpenData(rec, instant)
+    if (ouverture === 'ferme') continue
+
+    const hor = parserJson(rec?.horaires)
+    const automate24 = rec?.horaires_automate_24_24 === 'Oui' || hor?.['@automate-24-24'] === '1'
     stations.push({
       idPdv: Number(rec.id),
       adresse: String(rec.adresse ?? ''),
@@ -185,8 +270,9 @@ export async function chercherStations(o: {
       autoroute: rec.pop === 'A',
       distanceKm: distanceKm(o.lat, o.lon, sLat, sLon),
       prix,
-      maj: String(rec?.[`${col}_maj`] ?? ''),
-      ...(rec.horaires_automate_24_24 === 'Oui' ? { automate24: true } : {}),
+      maj: majRaw,
+      ...(automate24 ? { automate24: true } : {}),
+      ouverture,
     })
   }
 
@@ -259,6 +345,7 @@ export const stationsProches = createTool({
         prix: z.number(),
         maj: z.string(),
         automate24: z.boolean().optional(),
+        ouverture: z.enum(['ouvert', 'inconnu']).optional(),
       }),
     ),
     erreur: z.string().optional(),

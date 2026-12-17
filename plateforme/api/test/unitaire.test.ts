@@ -3,7 +3,7 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { instantReference } from '../src/db'
 import { AnalyseController, AnalyseService } from '../src/analyse'
-import { RechercheZ, valider } from '../src/stations'
+import { choisirMoinsChere, classer, RechercheZ, StationsService, valider } from '../src/stations'
 
 describe('instantReference (#15)', () => {
   it('privilégie DATE_REFERENCE si défini', async () => {
@@ -80,5 +80,48 @@ describe('RechercheZ bornes DROM (#9)', () => {
     assert.throws(() => valider(RechercheZ, { lat: 10, lon: 200 }))
     assert.throws(() => valider(RechercheZ, { lat: -25, lon: 55 }))
     assert.throws(() => valider(RechercheZ, { lat: 48, lon: 60 }))
+  })
+})
+
+describe('classer, choisirMoinsChere et cache pointsCarte (#3, #2)', () => {
+  it('privilégie automate 24/24 et station ouverte, et n’élit pas inconnu en moinsChere', () => {
+    const base = {
+      id: '1', adresse: '', ville: '', cp: '', lat: 43.1, lon: 5.9, distance_km: 1,
+      mise_a_jour: '2026-01-31T10:00:00Z', autoroute: false, rupture: false, fermeture_temporaire: false,
+    }
+    const stations = classer([
+      { ...base, id: '1', prix: 1.5, ouverture: 'inconnu', automate_24: false },
+      { ...base, id: '2', prix: 1.6, ouverture: 'ferme', automate_24: true },
+      { ...base, id: '3', prix: 1.65, ouverture: 'ferme', automate_24: false },
+    ], '2026-01-31 22:30', false)
+    assert.equal(stations[0].ouverture, 'inconnu')
+    assert.equal(stations[1].ouverture, 'ouvert')
+    assert.equal(stations[1].automate24, true)
+    assert.equal(stations[1].raisonExclusion, null)
+    assert.equal(stations[2].raisonExclusion, 'fermee_a_cette_heure')
+    assert.equal(choisirMoinsChere(stations)?.id, '2')
+  })
+
+  it('invalide le cache pointsCarte dès qu’un nouveau journal_collecte SUCCES/PARTIEL apparaît', async () => {
+    let journal = 10
+    let appelsStations = 0
+    const svc = new StationsService({
+      lire: (async (sql: string) => {
+        if (sql.includes('journal_collecte') && sql.includes('max(id_journal)')) return [{ id: journal }]
+        if (sql.includes('journal_collecte')) return [{ instant: new Date('2026-12-17T10:00:00Z') }]
+        appelsStations += 1
+        return [{ id: '1', lat: 43.1, lon: 5.9, a: false, ad: '1 rue', v: 'Toulon', p: 1.7 + appelsStations * 0.01, m: '2026-12-17' }]
+      }) as any,
+    } as any, {} as any)
+
+    const p1: any = await svc.pointsCarte('Gazole')
+    const p2: any = await svc.pointsCarte('Gazole')
+    assert.equal(appelsStations, 1)
+    assert.equal(p1.stations[0].p, p2.stations[0].p)
+
+    journal = 11
+    const p3: any = await svc.pointsCarte('Gazole')
+    assert.equal(appelsStations, 2)
+    assert.notEqual(p3.stations[0].p, p1.stations[0].p)
   })
 })

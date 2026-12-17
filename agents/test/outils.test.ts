@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { RequestContext } from '@mastra/core/request-context'
 import { messageErreurPg, nettoyerErreurPg, normaliserUrlPg, RequeteRefusee, verifierSelect } from '../src/mastra/lib/db'
-import { geocoderAdresse, lirePrevisions, normaliserCarburant, prixTempsReel, requeteSql, stationsProches, tousLesOutils } from '../src/mastra/tools'
+import { chercherStations, evaluerOuvertureOpenData, geocoderAdresse, lirePrevisions, normaliserCarburant, prixTempsReel, requeteSql, stationsProches, tousLesOutils } from '../src/mastra/tools'
 
 const ctx = () => {
   const rc = new RequestContext()
@@ -90,7 +90,7 @@ test('stations-proches interroge API_PRIX_URL avec instant nullish et trie par p
             pop: 'R',
             geom: { lat: 43.1, lon: 5.88 },
             gazole_prix: 1.799,
-            gazole_maj: '2026-12-17T08:00:00+00:00',
+            gazole_maj: new Date().toISOString(),
             horaires_automate_24_24: 'Oui',
           },
           {
@@ -101,7 +101,7 @@ test('stations-proches interroge API_PRIX_URL avec instant nullish et trie par p
             pop: 'R',
             geom: { lat: 43.101, lon: 5.879 },
             gazole_prix: 1.749,
-            gazole_maj: '2026-12-17T09:00:00+00:00',
+            gazole_maj: new Date().toISOString(),
             horaires_automate_24_24: 'Non',
           },
         ],
@@ -178,6 +178,100 @@ test('prix-temps-reel filtre les prix aberrants et gère les erreurs API', async
 
     const vide: any = await prixTempsReel.execute!({ idPdv: null }, ctx())
     assert.ok(vide.erreur)
+  } finally {
+    if (prev === undefined) delete process.env.API_PRIX_URL
+    else process.env.API_PRIX_URL = prev
+    await new Promise<void>(r => srv.close(() => r()))
+  }
+})
+
+test('chercherStations et evaluerOuvertureOpenData gèrent automate 24/24, créneaux minuit et prix > 7 j', async () => {
+  // 2026-12-17 22:30 UTC -> 23:30 Europe/Paris (Jeudi)
+  assert.equal(
+    evaluerOuvertureOpenData(
+      { horaires_automate_24_24: 'Non', horaires: JSON.stringify({ jour: [{ '@nom': 'Jeudi', '@ferme': '1' }] }) },
+      '2026-12-17T22:30:00Z',
+    ),
+    'ferme',
+  )
+  assert.equal(
+    evaluerOuvertureOpenData(
+      { horaires_automate_24_24: 'Oui', horaires: JSON.stringify({ jour: [{ '@nom': 'Jeudi', '@ferme': '1' }] }) },
+      '2026-12-17T22:30:00Z',
+    ),
+    'ouvert',
+  )
+  assert.equal(
+    evaluerOuvertureOpenData(
+      {
+        horaires_automate_24_24: 'Non',
+        horaires: JSON.stringify({ jour: [{ '@nom': 'Jeudi', '@ferme': '', horaire: { '@ouverture': '06.00', '@fermeture': '01.00' } }] }),
+      },
+      '2026-12-17T22:30:00Z',
+    ),
+    'ouvert',
+  )
+
+  const srv = createServer((_req, res) => {
+    res.writeHead(200, { 'content-type': 'application/json' })
+    res.end(
+      JSON.stringify({
+        results: [
+          {
+            id: 1,
+            adresse: 'Fermée la nuit',
+            ville: 'Toulon',
+            cp: '83000',
+            pop: 'R',
+            geom: { lat: 43.1, lon: 5.9 },
+            gazole_prix: 1.5,
+            gazole_maj: '2026-12-17T10:00:00Z',
+            horaires_automate_24_24: 'Non',
+            horaires: JSON.stringify({ jour: [{ '@nom': 'Jeudi', '@ferme': '', horaire: { '@ouverture': '07.00', '@fermeture': '20.00' } }] }),
+          },
+          {
+            id: 2,
+            adresse: 'Prix ancien',
+            ville: 'Toulon',
+            cp: '83000',
+            pop: 'R',
+            geom: { lat: 43.1, lon: 5.9 },
+            gazole_prix: 1.55,
+            gazole_maj: '2026-12-01T10:00:00Z',
+            horaires_automate_24_24: 'Oui',
+          },
+          {
+            id: 3,
+            adresse: 'Automate 24/24',
+            ville: 'Toulon',
+            cp: '83000',
+            pop: 'R',
+            geom: { lat: 43.1, lon: 5.9 },
+            gazole_prix: 1.7,
+            gazole_maj: '2026-12-17T10:00:00Z',
+            horaires_automate_24_24: 'Oui',
+            horaires: JSON.stringify({ jour: [{ '@nom': 'Jeudi', '@ferme': '1' }] }),
+          },
+        ],
+      }),
+    )
+  })
+  await new Promise<void>(r => srv.listen(0, '127.0.0.1', () => r()))
+  const { port } = srv.address() as any
+  const prev = process.env.API_PRIX_URL
+  process.env.API_PRIX_URL = `http://127.0.0.1:${port}/records`
+  try {
+    const res = await chercherStations({
+      lat: 43.1,
+      lon: 5.9,
+      rayonKm: 10,
+      carburant: 'Gazole',
+      exclureAutoroute: false,
+      instant: '2026-12-17T22:30:00Z',
+    })
+    assert.equal(res.length, 1)
+    assert.equal(res[0].idPdv, 3)
+    assert.equal(res[0].automate24, true)
   } finally {
     if (prev === undefined) delete process.env.API_PRIX_URL
     else process.env.API_PRIX_URL = prev

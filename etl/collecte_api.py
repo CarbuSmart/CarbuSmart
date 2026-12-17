@@ -154,12 +154,20 @@ def analyser_station(rec: dict) -> dict:
             continue
         type_r = r.get("@type") if r.get("@type") in ("definitive", "temporaire") else None
         ruptures.append((CARBURANTS[nom], debut, en_date(r.get("@fin")), type_r))
+    ferm = lire_json(rec.get("fermeture"))
+    if isinstance(ferm, list):
+        ferm = ferm[0] if ferm else None
+    f_type = ferm.get("@type") if isinstance(ferm, dict) and ferm.get("@type") in ("D", "T") else None
+    f_debut = en_date(ferm.get("@debut")) if isinstance(ferm, dict) else None
+    f_fin = en_date(ferm.get("@fin")) if isinstance(ferm, dict) else None
+
     def coord(v):
         return float(v) if v not in (None, "") else None
     pop = rec.get("pop") if rec.get("pop") in ("A", "R", "N") else "R"
     return {
         "id_pdv": id_pdv, "cp": cp, "ville": rec.get("ville"), "adresse": (rec.get("adresse") or "").strip()[:150],
         "pop": pop, "lat": coord(rec.get("latitude")), "lon": coord(rec.get("longitude")),
+        "fermeture_type": f_type, "fermeture_debut": f_debut, "fermeture_fin": f_fin,
         "prix": prix, "ruptures": ruptures,
         "horaires": lire_json(rec.get("horaires")), "services": (lire_json(rec.get("services")) or {}).get("service") or [],
     }
@@ -215,17 +223,34 @@ class Referentiel:
         return None
 
 
+def _hhmm(val: str | None) -> str | None:
+    return val[:5] if val else None
+
+
 def traiter(conn: psycopg.Connection, enregistrements: Iterable[dict], id_journal: int, bilan: Bilan) -> None:
-    """Insère les nouveautés en base, une station à la fois (une erreur n'arrête rien)."""
+    """Insère et met à jour les stations, horaires, services, prix et ruptures (une station à la fois)."""
     with conn.cursor() as cur:
         ref = Referentiel(cur)
-        cur.execute("SELECT id_pdv FROM station")
-        connues = {r[0] for r in cur.fetchall()}
+        cur.execute("""SELECT id_pdv, adresse, cp, id_commune, type_implantation, latitude, longitude,
+                              fermeture_type, fermeture_debut, fermeture_fin
+                       FROM station""")
+        connues = {r[0]: r[1:] for r in cur.fetchall()}
+        cur.execute("""SELECT id_pdv, jour, statut, ouverture_1::text, fermeture_1::text, ouverture_2::text, fermeture_2::text
+                       FROM horaire""")
+        horaires_connus: dict[int, set[tuple]] = {}
+        for r in cur.fetchall():
+            horaires_connus.setdefault(r[0], set()).add((r[0], r[1], r[2], _hhmm(r[3]), _hhmm(r[4]), _hhmm(r[5]), _hhmm(r[6])))
+        cur.execute("SELECT id_pdv, service_id FROM station_service")
+        services_connus: dict[int, set[int]] = {}
+        for pid, sid in cur.fetchall():
+            services_connus.setdefault(pid, set()).add(sid)
         cur.execute("""SELECT DISTINCT ON (id_pdv, carburant_id) id_pdv, carburant_id, prix_carburant, date_maj
                        FROM prix ORDER BY id_pdv, carburant_id, date_maj DESC""")
         derniers = {(r[0], r[1]): (r[2], r[3]) for r in cur.fetchall()}
         cur.execute("SELECT id_pdv, carburant_id, rupture_debut FROM rupture WHERE rupture_fin IS NULL")
-        ouvertes = {(r[0], r[1]): r[2] for r in cur.fetchall()}
+        ouvertes_par_pdv: dict[int, dict[int, datetime]] = {}
+        for pid, cid, deb in cur.fetchall():
+            ouvertes_par_pdv.setdefault(pid, {})[cid] = deb
         cur.execute("SELECT service, service_id FROM service")
         services = dict(cur.fetchall())
 
@@ -240,67 +265,115 @@ def traiter(conn: psycopg.Connection, enregistrements: Iterable[dict], id_journa
         try:
             with conn.transaction():
                 with conn.cursor() as cur:
-                    if st["id_pdv"] not in connues:
+                    pid = st["id_pdv"]
+                    nouvelle = pid not in connues
+                    if nouvelle:
                         id_commune = ref.commune(st["cp"], st["ville"])
                         if id_commune is None:
                             cur.execute("""INSERT INTO station_inconnue (id_pdv, cp, ville, adresse, motif)
                                            VALUES (%s, %s, %s, %s, %s)
                                            ON CONFLICT (id_pdv) DO UPDATE SET derniere_vue = now(),
                                                 nb_vues = station_inconnue.nb_vues + 1""",
-                                        (st["id_pdv"], st["cp"], (st["ville"] or "")[:100], st["adresse"],
+                                        (pid, st["cp"], (st["ville"] or "")[:100], st["adresse"],
                                          "commune introuvable pour ce code postal et ce nom"))
                             bilan.stations_inconnues += 1
                             bilan.prix_ignores += len(st["prix"])
                             continue
-                        cur.execute("""INSERT INTO station (id_pdv, adresse, cp, id_commune, type_implantation, latitude, longitude)
-                                       VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT (id_pdv) DO NOTHING""",
-                                    (st["id_pdv"], st["adresse"] or "Adresse non renseignée", st["cp"], id_commune,
-                                     st["pop"], st["lat"], st["lon"]))
-                        for ligne in horaires_vers_lignes(st["id_pdv"], st["horaires"]):
+                    else:
+                        id_commune = connues[pid][2]
+
+                    adresse_val = st["adresse"] or "Adresse non renseignée"
+                    etat_station = (
+                        adresse_val, st["cp"], id_commune, st["pop"], st["lat"], st["lon"],
+                        st["fermeture_type"], st["fermeture_debut"], st["fermeture_fin"],
+                    )
+                    if nouvelle or connues[pid] != etat_station:
+                        cur.execute("""INSERT INTO station (id_pdv, adresse, cp, id_commune, type_implantation, latitude, longitude,
+                                                            fermeture_type, fermeture_debut, fermeture_fin)
+                                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                                       ON CONFLICT (id_pdv) DO UPDATE SET
+                                         adresse = EXCLUDED.adresse,
+                                         cp = EXCLUDED.cp,
+                                         type_implantation = EXCLUDED.type_implantation,
+                                         latitude = EXCLUDED.latitude,
+                                         longitude = EXCLUDED.longitude,
+                                         fermeture_type = EXCLUDED.fermeture_type,
+                                         fermeture_debut = EXCLUDED.fermeture_debut,
+                                         fermeture_fin = EXCLUDED.fermeture_fin""",
+                                    (pid, *etat_station))
+                        connues[pid] = etat_station
+                        if nouvelle:
+                            bilan.stations_creees += 1
+
+                    lignes_hor = horaires_vers_lignes(pid, st["horaires"])
+                    ensemble_hor = {
+                        (l[0], l[1], l[2], _hhmm(l[3]), _hhmm(l[4]), _hhmm(l[5]), _hhmm(l[6]))
+                        for l in lignes_hor
+                    }
+                    if ensemble_hor and ensemble_hor != horaires_connus.get(pid, set()):
+                        for ligne in lignes_hor:
                             cur.execute("""INSERT INTO horaire VALUES (%s, %s, %s, %s, %s, %s, %s)
-                                           ON CONFLICT (id_pdv, jour) DO NOTHING""", ligne)
-                        for nom in st["services"]:
-                            sid = services.get(nom)
-                            if sid is None:
-                                cur.execute("SELECT COALESCE(MAX(service_id), 0) + 1 FROM service")
-                                sid = cur.fetchone()[0]
-                                cur.execute("INSERT INTO service VALUES (%s, %s) ON CONFLICT DO NOTHING", (sid, nom[:100]))
-                                services[nom] = sid
-                            cur.execute("INSERT INTO station_service VALUES (%s, %s) ON CONFLICT DO NOTHING", (st["id_pdv"], sid))
-                        connues.add(st["id_pdv"])
-                        bilan.stations_creees += 1
+                                           ON CONFLICT (id_pdv, jour) DO UPDATE SET
+                                             statut = EXCLUDED.statut,
+                                             ouverture_1 = EXCLUDED.ouverture_1,
+                                             fermeture_1 = EXCLUDED.fermeture_1,
+                                             ouverture_2 = EXCLUDED.ouverture_2,
+                                             fermeture_2 = EXCLUDED.fermeture_2""", ligne)
+                        horaires_connus[pid] = ensemble_hor
+
+                    cibles_sids: set[int] = set()
+                    for nom in st["services"]:
+                        sid = services.get(nom)
+                        if sid is None:
+                            cur.execute("SELECT COALESCE(MAX(service_id), 0) + 1 FROM service")
+                            sid = cur.fetchone()[0]
+                            cur.execute("INSERT INTO service VALUES (%s, %s) ON CONFLICT DO NOTHING", (sid, nom[:100]))
+                            services[nom] = sid
+                        cibles_sids.add(sid)
+                    actuels_sids = services_connus.get(pid, set())
+                    if cibles_sids != actuels_sids:
+                        for sid in cibles_sids - actuels_sids:
+                            cur.execute("INSERT INTO station_service VALUES (%s, %s) ON CONFLICT DO NOTHING", (pid, sid))
+                        retires = list(actuels_sids - cibles_sids)
+                        if retires:
+                            cur.execute("DELETE FROM station_service WHERE id_pdv = %s AND service_id = ANY(%s)", (pid, retires))
+                        services_connus[pid] = cibles_sids
 
                     for carb, date_maj, valeur in st["prix"]:
-                        precedent = derniers.get((st["id_pdv"], carb))
+                        precedent = derniers.get((pid, carb))
                         if date_maj is None or (precedent and (precedent[0] == valeur or precedent[1] >= date_maj)):
                             bilan.prix_ignores += 1
                             continue
                         cur.execute("""INSERT INTO prix (id_pdv, carburant_id, date_maj, prix_carburant, id_journal)
                                        VALUES (%s, %s, %s, %s, %s) ON CONFLICT DO NOTHING""",
-                                    (st["id_pdv"], carb, date_maj, valeur, id_journal))
+                                    (pid, carb, date_maj, valeur, id_journal))
                         if cur.rowcount:
                             bilan.prix_inseres += 1
-                            derniers[(st["id_pdv"], carb)] = (valeur, date_maj)
+                            derniers[(pid, carb)] = (valeur, date_maj)
                         else:
                             bilan.prix_ignores += 1
 
                     en_rupture = set()
+                    ouvertes_station = ouvertes_par_pdv.setdefault(pid, {})
                     for carb, debut, fin, type_r in st["ruptures"]:
-                        en_rupture.add(carb)
-                        cur.execute("""INSERT INTO rupture VALUES (%s, %s, %s, %s, %s) ON CONFLICT DO NOTHING""",
-                                    (st["id_pdv"], carb, debut, fin, type_r))
-                        bilan.ruptures_inserees += cur.rowcount
                         if fin is None:
-                            ouvertes[(st["id_pdv"], carb)] = debut
-                    # Une rupture ouverte en base qui n'apparaît plus et dont le carburant a de nouveau un prix est terminée
-                    avec_prix = {c for c, _, _ in st["prix"]}
-                    for carb in avec_prix - en_rupture:
-                        debut = ouvertes.pop((st["id_pdv"], carb), None)
-                        if debut is not None:
-                            cur.execute("""UPDATE rupture SET rupture_fin = now()
-                                           WHERE id_pdv = %s AND carburant_id = %s AND rupture_debut = %s AND rupture_fin IS NULL""",
-                                        (st["id_pdv"], carb, debut))
-                            bilan.ruptures_cloturees += cur.rowcount
+                            en_rupture.add(carb)
+                            ouvertes_station[carb] = debut
+                        else:
+                            ouvertes_station.pop(carb, None)
+                        cur.execute("""INSERT INTO rupture VALUES (%s, %s, %s, %s, %s)
+                                       ON CONFLICT (id_pdv, carburant_id, rupture_debut) DO UPDATE SET
+                                         rupture_fin = COALESCE(EXCLUDED.rupture_fin, rupture.rupture_fin),
+                                         rupture_type = COALESCE(EXCLUDED.rupture_type, rupture.rupture_type)""",
+                                    (pid, carb, debut, fin, type_r))
+                        bilan.ruptures_inserees += cur.rowcount
+                    # Toute rupture ouverte en base qui n'apparaît plus dans les ruptures actives est terminée
+                    for carb in [c for c in list(ouvertes_station) if c not in en_rupture]:
+                        debut = ouvertes_station.pop(carb)
+                        cur.execute("""UPDATE rupture SET rupture_fin = now()
+                                       WHERE id_pdv = %s AND carburant_id = %s AND rupture_debut = %s AND rupture_fin IS NULL""",
+                                    (pid, carb, debut))
+                        bilan.ruptures_cloturees += cur.rowcount
         except psycopg.Error as exc:
             bilan.lignes_en_erreur += 1
             bilan.erreurs.append(f"station {st['id_pdv']}: {exc.__class__.__name__}: {str(exc).splitlines()[0]}")

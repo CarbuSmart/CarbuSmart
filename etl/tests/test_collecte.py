@@ -149,6 +149,26 @@ def test_rupture_puis_retour(db):
     assert db.execute("SELECT count(*) FROM v_rupture_en_cours WHERE id_pdv = 99000001").fetchone()[0] == 0
 
 
+def test_station_connue_mise_a_jour_et_rupture_cloturee_sans_prix(db):
+    rup = [{"@nom": "SP98", "@id": "6", "@debut": "2026-12-15 07:00:00", "@fin": "", "@type": "temporaire"}]
+    ca.executer(DSN, session=FauxHttp([(200, [station(99000001, prix=P1, rupture=rup)])]), pause=lambda s: None)
+    assert db.execute("SELECT count(*) FROM v_rupture_en_cours WHERE id_pdv = 99000001").fetchone()[0] == 1
+
+    maj = station(99000001, prix=P1, rupture=[])
+    maj["fermeture"] = json.dumps({"@type": "T", "@debut": "2026-12-16 00:00:00", "@fin": "2026-12-20 00:00:00"})
+    maj["horaires"] = json.dumps({"jour": [{"@id": "1", "@nom": "Lundi", "@ferme": "1"}]})
+    maj["services"] = json.dumps({"service": ["Automate CB 24/24"]})
+    id_, statut = ca.executer(DSN, session=FauxHttp([(200, [maj])]), pause=lambda s: None)
+    assert statut == "SUCCES" and journal(db, id_)["stations_creees"] == 0
+    assert db.execute("SELECT fermeture_type FROM station WHERE id_pdv = 99000001").fetchone()[0] == "T"
+    assert db.execute("SELECT statut FROM horaire WHERE id_pdv = 99000001 AND jour = 'Lundi'").fetchone()[0] == "Ferme"
+    srvs = {r[0] for r in db.execute(
+        "SELECT sv.service FROM station_service ss JOIN service sv USING (service_id) WHERE ss.id_pdv = 99000001"
+    ).fetchall()}
+    assert srvs == {"Automate CB 24/24"}
+    assert db.execute("SELECT count(*) FROM v_rupture_en_cours WHERE id_pdv = 99000001").fetchone()[0] == 0
+
+
 def test_verrou_empeche_deux_passages(db):
     with psycopg.connect(DSN, autocommit=True) as autre:
         autre.execute("SELECT pg_advisory_lock(%s)", (ca.VERROU_COLLECTE,))
