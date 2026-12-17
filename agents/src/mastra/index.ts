@@ -62,13 +62,27 @@ export function outilsAppeles(resultat: any): string[] {
   return [...noms]
 }
 
+const CHAT_TIMEOUT_MS = Number(process.env.CARBUSMART_TIMEOUT_MS ?? 45000)
+
+function nettoyerMessageErreur(err: unknown): string {
+  return String((err as Error)?.message ?? err ?? 'Erreur inconnue').replace(/gsk_[A-Za-z0-9_-]+/g, 'gsk_***')
+}
+
 export async function discuter(mode: 'multi' | 'unique', message: string, ctx: Contexte, threadId: string, m: Mastra) {
   const agent = m.getAgent(mode === 'multi' ? 'superviseur' : 'agentUnique')
   const t0 = Date.now()
-  const r: any = await agent.generate(message, {
-    memory: { thread: threadId, resource: `${ctx.entrepriseId ?? 'routalis'}:${ctx.utilisateur}` },
-    requestContext: requestContext(ctx),
-  })
+  const ac = new AbortController()
+  const timer = setTimeout(() => ac.abort(new Error("Délai d'attente dépassé")), CHAT_TIMEOUT_MS)
+  let r: any
+  try {
+    r = await agent.generate(message, {
+      memory: { thread: threadId, resource: `${ctx.entrepriseId ?? 'routalis'}:${ctx.utilisateur}` },
+      requestContext: requestContext(ctx),
+      abortSignal: ac.signal,
+    })
+  } finally {
+    clearTimeout(timer)
+  }
   const duree = Date.now() - t0
   const u = r.totalUsage ?? r.usage ?? {}
   const cout = await tracerCout({ agent: agent.id, runId: r.runId, utilisateur: ctx.utilisateur, entrepriseId: ctx.entrepriseId ?? undefined,
@@ -114,7 +128,15 @@ export const mastra = new Mastra({
           try {
             return c.json(await discuter(mode, message, ctx, threadId, c.get('mastra')))
           } catch (e) {
-            return c.json({ erreur: "L'assistant n'a pas pu répondre", detail: (e as Error).message }, 502)
+            const brut = nettoyerMessageErreur(e)
+            const estQuota = /429|rate limit|tokens per minute|TPM/i.test(brut)
+            const estTimeout = /abort|timeout|délai|etimedout/i.test(brut)
+            const erreur = estQuota
+              ? "Le modèle d'IA atteint momentanément sa limite de requêtes. Veuillez réessayer dans quelques secondes."
+              : estTimeout
+                ? "La recherche a pris trop de temps. Reformulez plus simplement ou précisez une ville / un carburant."
+                : "L'assistant n'a pas pu répondre pour le moment."
+            return c.json({ erreur, texte: erreur, enAttenteValidation: false, outils: [], fallback: true }, estQuota ? 429 : 503)
           }
         },
       }),

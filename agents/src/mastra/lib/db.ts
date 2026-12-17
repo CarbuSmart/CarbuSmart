@@ -5,10 +5,19 @@ export const lecture = new pg.Pool({
   connectionString: process.env.READER_DATABASE_URL,
   max: 5,
   statement_timeout: 5000,
+  connectionTimeoutMillis: 5000,
+  query_timeout: 8000,
 })
 
 /** Connexion du schéma mastra (rôle mastra_datacarbu) : traces d'outils et coûts. */
-export const traces = new pg.Pool({ connectionString: process.env.MASTRA_DATABASE_URL, max: 3 })
+export const traces = new pg.Pool({
+  connectionString: process.env.MASTRA_DATABASE_URL,
+  max: 3,
+  connectionTimeoutMillis: 3000,
+  query_timeout: 5000,
+})
+
+export const estBaseConfiguree = () => Boolean(process.env.READER_DATABASE_URL?.trim())
 
 export const LIMITE_LIGNES = 200
 
