@@ -96,8 +96,13 @@ export async function discuter(mode: 'multi' | 'unique', message: string, ctx: C
     duree,
     finishReason: r.finishReason,
   })
+  const texte =
+    (r.text ?? '').trim() ||
+    (r.finishReason === 'suspended'
+      ? 'Action en attente de validation humaine.'
+      : "Je n'ai pas pu finaliser la réponse. Précisez une ville, un département ou un carburant.")
   return {
-    texte: r.text ?? '',
+    texte,
     enAttenteValidation: r.finishReason === 'suspended',
     runId: r.runId,
     outils: outilsAppeles(r),

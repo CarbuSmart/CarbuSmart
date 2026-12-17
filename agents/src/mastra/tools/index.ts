@@ -124,7 +124,7 @@ export async function chercherStations(o: {
   limite?: number
 }): Promise<StationProche[]> {
   const col = COLONNE_CARBURANT[o.carburant]
-  const limite = Math.min(Math.max(1, o.limite ?? 5), 10)
+  const limite = Math.min(Math.max(1, o.limite ?? 5), 5)
   const clauses = [
     `within_distance(geom, geom'POINT(${o.lon} ${o.lat})', ${o.rayonKm}km)`,
     `${col}_prix > 0`,
@@ -221,16 +221,15 @@ export const geocoderAdresse = createTool({
 // 2. Trouver les stations les moins chères autour d'une position (API_PRIX_URL uniquement)
 export const stationsProches = createTool({
   id: 'stations-proches',
-  description:
-    'Recherche en temps réel les 5 stations les moins chères sans rupture autour de (lat, lon) pour un carburant.',
+  description: 'Top 5 stations temps réel sans rupture autour de (lat, lon), triées par prix.',
   inputSchema: z.object({
     lat: z.number().min(41).max(52).nullish().describe('Latitude (41 à 52)'),
     lon: z.number().min(-6).max(10).nullish().describe('Longitude (-6 à 10)'),
     rayonKm: z.number().min(0.5).max(50).nullish().describe('Rayon en km (défaut 10)'),
-    carburant: Carburant.nullish().describe('Carburant recherché (défaut Gazole)'),
-    exclureAutoroute: z.boolean().nullish().describe("Exclure les stations d'autoroute (défaut false)"),
-    instant: z.string().nullish().describe('Paramètre optionnel ignoré en mode temps réel'),
-    limite: z.number().int().min(1).max(10).nullish().describe('Nombre max de stations (défaut 5)'),
+    carburant: Carburant.nullish().describe('Carburant (défaut Gazole)'),
+    exclureAutoroute: z.boolean().nullish().describe('Exclure autoroutes (défaut false)'),
+    instant: z.string().nullish().describe('Optionnel (ignoré en flux temps réel)'),
+    limite: z.number().int().min(1).max(5).nullish().describe('Nombre max (défaut 5, max 5)'),
   }),
   outputSchema: z.object({
     carburant: z.string(),
@@ -433,16 +432,18 @@ async function chargerDepJsonFallback(sql: string) {
 export const requeteSql = createTool({
   id: 'requete-sql',
   description:
-    'Exécute un SELECT lecture seule sur PostgreSQL datacarbu (aucune vue v_station/v_dernier_prix). ' +
-    'Tables : station(id_pdv,adresse,cp,id_commune,type_implantation,latitude,longitude), commune(id_commune,ville,id_arrondissement), ' +
-    'arrondissement(id_arrondissement,arrondissement,id_departement), departement(id_departement,departement,id_region), region(id_region,region), ' +
-    'carburant(carburant_id[1=Gazole,2=SP95,3=E85,4=GPLc,5=E10,6=SP98],carburant), ' +
-    'prix(id_pdv,carburant_id,date_maj,prix_carburant [S1 2026]), rupture(id_pdv,carburant_id,rupture_debut,rupture_fin,rupture_type), ' +
-    'prevision_prix(id_prevision,date_calcul,horizon,carburant,zone,prix_prevu). ' +
-    'Toujours filtrer prix_carburant > 0 AND prix_carburant <= 5.',
+    'SELECT lecture seule sur datacarbu (S1 2026 : 2026-01-01..2026-06-30 ; aucune vue v_station/v_dernier_prix). ' +
+    'Tables : carburant(carburant_id[1=Gazole,2=SP95,3=E85,4=GPLc,5=E10,6=SP98],carburant), ' +
+    'prix(id_pdv,carburant_id,date_maj,prix_carburant), ' +
+    'station(id_pdv,adresse,cp,id_commune,type_implantation), ' +
+    'commune(id_commune,ville,id_arrondissement), ' +
+    'arrondissement(id_arrondissement,id_departement), ' +
+    'departement(id_departement,departement,id_region), ' +
+    'prevision_prix(date_calcul,horizon,carburant,zone,prix_prevu). ' +
+    "Filtrer prix_carburant > 0 AND prix_carburant <= 5 et borner date_maj (ex. >= '2026-06-23').",
   inputSchema: z.object({
     sql: z.string().nullish().describe('Requête SELECT ou WITH … SELECT, sans point-virgule final'),
-    limite: z.number().int().min(1).max(LIMITE_LIGNES).nullish().describe('Nombre max de lignes (défaut 5, max 20)'),
+    limite: z.number().int().min(1).max(LIMITE_LIGNES).nullish().describe('Max lignes (défaut 5, max 10)'),
   }),
   outputSchema: z.object({
     disponible: z.boolean(),

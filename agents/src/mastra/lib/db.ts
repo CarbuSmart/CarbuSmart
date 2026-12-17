@@ -1,6 +1,6 @@
 import pg from 'pg'
 
-export const LIMITE_LIGNES = 20
+export const LIMITE_LIGNES = 10
 
 const TABLES_CLIENT = ['flotte', 'entreprise', 'alerte_client', 'station_inconnue', 'journal_collecte']
 const INTERDITS = /\b(insert|update|delete|merge|drop|alter|create|grant|revoke|truncate|copy|call|do|vacuum|analyze|lock|listen|notify|set|reset|prepare|execute|refresh|comment|security|pg_sleep|pg_read|dblink|lo_)\b/i
