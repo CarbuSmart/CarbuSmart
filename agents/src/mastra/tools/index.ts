@@ -185,7 +185,7 @@ export const stationsProches = createTool({
       limite: e.limite ?? 10,
     }),
   })),
-
+})
 // 5. Lire les prévisions J+7
 export const lirePrevisions = createTool({
   id: 'lire-previsions',
