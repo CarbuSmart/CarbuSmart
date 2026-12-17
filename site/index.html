@@ -295,9 +295,9 @@ body.connexion .app,body.connexion .skip{display:none}
     <div class="brand"><svg viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="6" fill="#C2410C"/><path d="M10 25V10a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v15M8 25h15M12 12h7v5h-7zM21 14l3 2v6a1.5 1.5 0 0 0 3 0v-8l-3-3" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>CarbuSmart</div>
     <h1 id="l-titre">Le carburant le moins cher pour chaque véhicule de votre flotte.</h1>
     <ul>
-      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Recherche de stations et carte en accès libre, sans compte</li>
-      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Compte utilisateur : assistant IA en plus</li>
-      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Compte administrateur : tableau de bord flotte et recommandations clients</li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Tout le site en accès libre, sans compte</li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>S'identifier affiche votre nom et votre rôle</li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Comptes de démonstration utilisateur et administrateur</li>
     </ul>
   </section>
   <section class="form" aria-labelledby="l-form">
@@ -307,8 +307,8 @@ body.connexion .app,body.connexion .skip{display:none}
       <h2 id="l-form" style="font-size:20px;line-height:28px;margin-bottom:4px">S'identifier</h2>
       <p class="muted" style="margin:0 0 16px">Choisissez votre type de compte.</p>
       <div class="choix">
-        <button type="button" class="carte-choix" data-profil="utilisateur"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span><b>Utilisateur</b>Conducteur ou client : recherche, carte et assistant IA</span></button>
-        <button type="button" class="carte-choix" data-profil="admin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg><span><b>Administrateur</b>Équipe Routalis : flotte, recommandations clients, tout le site</span></button>
+        <button type="button" class="carte-choix" data-profil="utilisateur"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span><b>Utilisateur</b>Conducteur ou client d'une flotte</span></button>
+        <button type="button" class="carte-choix" data-profil="admin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg><span><b>Administrateur</b>Équipe Routalis, chargé de clientèle</span></button>
       </div>
     </div>
     <!-- Étape 2 : formulaire -->
@@ -339,6 +339,7 @@ body.connexion .app,body.connexion .skip{display:none}
     <a href="#flotte" data-v="flotte"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h18M6 16l4-5 3 3 5-7"/></svg><span class="lg">Tableau de bord flotte</span><span class="sh">Flotte</span></a>
     <a href="#pro" data-v="pro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/></svg><span class="lg">Recommandations clients</span><span class="sh">Clients</span></a>
     <a href="#assistant" data-v="assistant"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 10h8M8 13h5"/></svg><span class="lg">Assistant IA</span><span class="sh">Assistant</span></a>
+      <a href="#guide" data-v="guide"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h10a4 4 0 0 1 4 4v12H8a4 4 0 0 1-4-4z"/><path d="M8 8h6M8 12h6"/></svg><span class="lg">Guide utilisateur</span><span class="sh">Guide</span></a>
   </div>
   <div class="sidefoot"><p style="margin:0"><b>Prix relevés au 31 janvier 2026</b>Extrait open data prix-carburants, relevés jusqu'à 14:20. Données de démonstration.</p><div class="user"><span class="av" aria-hidden="true" id="u-av">CS</span><div><span id="u-nom" style="font-size:13px;color:var(--ink)">Prototype CarbuSmart</span><span id="u-role">Master DASI · Routalis</span><button type="button" id="u-sortir">Se déconnecter</button></div></div></div>
 </nav>
@@ -355,7 +356,7 @@ body.connexion .app,body.connexion .skip{display:none}
   <div class="cgrid">
     <div>
       <form class="panel search" id="f-search" role="search">
-        <div class="field"><label for="ville">Ville ou code postal</label><input class="inp" id="ville" list="villes" value="La Seyne-sur-Mer" autocomplete="off"><datalist id="villes"></datalist></div>
+        <div class="field"><label for="ville">Ville, adresse ou code postal</label><div style="display:flex;gap:8px;flex-wrap:wrap"><input class="inp" id="ville" list="villes" value="La Seyne-sur-Mer" autocomplete="off" style="flex:1 1 220px"><button class="btn s" type="button" id="geo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="8"/></svg>Utiliser ma position</button></div><datalist id="villes"></datalist><p class="small muted" id="geo-msg" role="status" style="margin:6px 0 0"></p></div>
         <div><span class="lbl" id="l-carb">Carburant</span><div class="seg" id="carb" role="group" aria-labelledby="l-carb"></div></div>
         <div class="row2">
           <label class="sw"><input type="checkbox" id="noauto" checked> Éviter les autoroutes</label>
@@ -471,6 +472,25 @@ body.connexion .app,body.connexion .skip{display:none}
   </div>
 </section>
 
+<!-- ============ GUIDE ============ -->
+<section class="v" id="v-guide" aria-labelledby="h-guide">
+  <div class="top"><div><h1 id="h-guide">Guide utilisateur</h1><p class="muted" style="margin:8px 0 0">Tout CarbuSmart sur une page, pour les clients pilotes.</p></div></div>
+  <div class="cgrid">
+    <div class="panel" style="display:grid;gap:16px">
+      <div><h2>Trouver la station la moins chère</h2><ol class="muted" style="margin:8px 0 0;padding-left:20px;line-height:24px"><li>Dans <b>Recherche de stations</b>, tapez une ville ou un code postal, ou touchez <b>Utiliser ma position</b>.</li><li>Choisissez le carburant et le rayon. « Éviter les autoroutes » est coché par défaut.</li><li>La station mise en avant est la moins chère parmi celles ouvertes maintenant et sans rupture ; les autres suivent du moins cher au plus cher.</li><li>Ouvrez la fiche : prix de chaque carburant avec sa date de mise à jour, horaires, services et itinéraire.</li></ol></div>
+      <div><h2>Voir les stations sur la carte</h2><p class="muted" style="margin:8px 0 0">Dans <b>Carte des stations</b>, allez à une ville ; chaque point est une station, de l'orange foncé (moins cher) au gris (plus cher). Touchez un point pour ses prix.</p></div>
+      <div><h2>Suivre les prix de la flotte</h2><p class="muted" style="margin:8px 0 0"><b>Tableau de bord flotte</b> : historique jour par jour, prévision à 7 jours avec sa marge d'erreur, simulateur d'économies pour N véhicules, et les alertes préparées par l'agent, à valider ou rejeter.</p></div>
+      <div><h2>Poser une question à l'assistant</h2><p class="muted" style="margin:8px 0 0"><b>Assistant IA</b> : l'agent superviseur oriente votre question vers l'agent de recherche, d'analyse ou d'accompagnement. Les réponses citent leurs données et leur date. Les recommandations proposées par les agents se valident dans <b>Recommandations clients</b> : rien n'est envoyé sans validation humaine.</p></div>
+    </div>
+    <aside class="panel" style="display:grid;gap:12px;align-content:start">
+      <h2>Bon à savoir</h2>
+      <ul class="muted" style="margin:0;padding-left:18px;line-height:24px"><li>Prix issus de l'open data officiel prix-carburants ; regardez toujours la date sous chaque prix.</li><li>Prévisions et économies sont des estimations, pas des garanties.</li><li>Ne saisissez pas de données personnelles dans l'assistant.</li><li>Tout le site se parcourt au clavier (touche Tab).</li><li>Données de démonstration : extrait de janvier 2026 (Var pour la recherche, France entière pour la carte).</li></ul>
+      <h2 style="margin-top:8px">Documentation technique</h2>
+      <p class="muted" style="margin:0">Architecture, sécurité, tests et déploiement : <a href="https://github.com/CarbuSmart/CarbuSmart/blob/feat/e05-collecte-agents-plateforme/docs/documentation-technique.md" rel="noopener">documentation technique</a> du dépôt CarbuSmart.</p>
+    </aside>
+  </div>
+</section>
+
 <footer class="small muted" style="margin-top:40px">CarbuSmart, prototype du projet DATACarbu pour Routalis. Prix : open data prix-carburants (data.economie.gouv.fr), extrait de janvier 2026. Prévisions et économies : estimations.</footer>
 </main>
 </div>
@@ -478,10 +498,10 @@ body.connexion .app,body.connexion .skip{display:none}
 <script>
 // ===== Accès libre + connexion de démonstration (pas une vraie authentification : la plateforme réelle passe par Keycloak)
 window.CS_COMPTES={
-  utilisateur:{mail:'utilisateur@carbusmart.demo',mdp:'Demo-Utilisateur-2026',nom:'Utilisateur démo',role:'Utilisateur',av:'UD',vues:['conducteur','carte','assistant']},
-  admin:{mail:'admin@carbusmart.demo',mdp:'Demo-Admin-2026',nom:'Administrateur démo',role:'Administrateur',av:'AD',vues:['conducteur','carte','flotte','pro','assistant']}
+  utilisateur:{mail:'utilisateur@carbusmart.demo',mdp:'Demo-Utilisateur-2026',nom:'Utilisateur démo',role:'Utilisateur',av:'UD',vues:['conducteur','carte','flotte','pro','assistant','guide']},
+  admin:{mail:'admin@carbusmart.demo',mdp:'Demo-Admin-2026',nom:'Administrateur démo',role:'Administrateur',av:'AD',vues:['conducteur','carte','flotte','pro','assistant','guide']}
 };
-const CS_LIBRE=['conducteur','carte'];
+const CS_LIBRE=['conducteur','carte','flotte','pro','assistant','guide'];
 window.csSession=function(){try{const k=sessionStorage.getItem('cs-session');return CS_COMPTES[k]?k:null}catch(e){return window._csK||null}};
 window.csVues=function(){const k=csSession();return k?CS_COMPTES[k].vues:CS_LIBRE};
 (function(){
@@ -601,6 +621,14 @@ $('#ray').innerHTML=[5,10,20,40].map(r=>`<button type="button" aria-pressed="${r
 $('#carb').onclick=e=>{const b=e.target.closest('button');if(!b)return;st.carb=b.dataset.c;$('#carb').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));render()};
 $('#ray').onclick=e=>{const b=e.target.closest('button');if(!b)return;st.ray=+b.dataset.r;$('#ray').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));render()};
 $('#noauto').onchange=e=>{st.noauto=e.target.checked;render()};
+$('#geo').addEventListener('click',()=>{const m=$('#geo-msg');
+  if(!navigator.geolocation){m.textContent='La géolocalisation n\'est pas disponible sur ce navigateur : saisissez une ville.';return}
+  m.textContent='Recherche de votre position…';
+  navigator.geolocation.getCurrentPosition(p=>{const la=p.coords.latitude,lo=p.coords.longitude;let b=null,bd=1e9;
+    for(const[k,c]of Object.entries(VC)){const d=km(la,lo,c.lat,c.lon);if(d<bd){bd=d;b=k}}
+    st.ville=b;st.sel=null;$('#ville').value=b;render();
+    m.textContent=bd>40?'Vous êtes à '+fp(bd,0)+' km de la zone de démonstration (Var) : stations autour de '+b+', la ville la plus proche de l\'extrait.':'Stations autour de votre position ('+b+').';
+  },()=>{m.textContent='Position refusée ou indisponible : saisissez une ville ou un code postal.'},{timeout:10000,maximumAge:600000})});
 $('#ville').addEventListener('change',()=>{const k=findVille($('#ville').value);if(k){st.ville=k;st.sel=null;render()}});
 $('#f-search').onsubmit=e=>{e.preventDefault();const k=findVille($('#ville').value);if(k){st.ville=k;st.sel=null;render()}};
 document.addEventListener('click',e=>{const o=e.target.closest('[data-open]');if(o){st.sel=+o.dataset.open;render();$('#fiche').classList.add('open');if(innerWidth<=1100)$('#fclose')?.focus()}if(e.target.id==='fclose'){$('#fiche').classList.remove('open')}});
@@ -775,7 +803,7 @@ loadMap();
 
 // ===== routing
 function route(){
-  const h=location.hash.slice(1);if(h==='connexion')return;const ok=window.csVues?csVues():['conducteur','carte','flotte','pro','assistant'];if(['flotte','pro','assistant'].includes(h)&&!ok.includes(h)){location.hash='connexion';return}const v=ok.includes(h)?h:'conducteur';
+  const h=location.hash.slice(1);if(h==='connexion')return;const ok=window.csVues?csVues():['conducteur','carte','flotte','pro','assistant','guide'];if(['flotte','pro','assistant'].includes(h)&&!ok.includes(h)){location.hash='connexion';return}const v=ok.includes(h)?h:'conducteur';
   document.querySelectorAll('.v').forEach(x=>x.classList.toggle('on',x.id==='v-'+v));
   document.querySelectorAll('.nav a').forEach(a=>a.dataset.v===v?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
   if(v==='flotte')chart();if(v==='carte'&&mp.data){fit();if(!mp.inited){home();mp.inited=true}draw()}
