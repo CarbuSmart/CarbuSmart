@@ -70,7 +70,12 @@ export async function discuter(mode: 'multi' | 'unique', message: string, ctx: C
   const agent = m.getAgent(mode === 'multi' ? 'superviseur' : 'agentUnique')
   const t0 = Date.now()
   const ac = new AbortController()
-  const timer = setTimeout(() => ac.abort(new Error("Délai d'attente dépassé")), CHAT_TIMEOUT_MS)
+  const timer = setTimeout(() => {
+    console.error('[superviseur] timeout reached', { ts: new Date().toISOString(), timeoutMs: CHAT_TIMEOUT_MS, agent: agent.id })
+    ac.abort(new Error("Délai d'attente dépassé"))
+  }, CHAT_TIMEOUT_MS)
+
+  console.log('[superviseur] start', { ts: new Date().toISOString(), agent: agent.id, mode, threadId })
   let r: any
   try {
     r = await agent.generate(message, {
@@ -78,10 +83,49 @@ export async function discuter(mode: 'multi' | 'unique', message: string, ctx: C
       requestContext: requestContext(ctx),
       abortSignal: ac.signal,
     })
+  } catch (err: any) {
+    console.error('[superviseur] error', {
+      ts: new Date().toISOString(),
+      durationMs: Date.now() - t0,
+      agent: agent.id,
+      name: err?.name,
+      code: err?.code,
+      statusCode: err?.statusCode ?? err?.status,
+      message: nettoyerMessageErreur(err),
+    })
+    throw err
   } finally {
     clearTimeout(timer)
   }
+
   const duree = Date.now() - t0
+  const outils = outilsAppeles(r)
+  console.log('[superviseur] end', {
+    ts: new Date().toISOString(),
+    durationMs: duree,
+    agent: agent.id,
+    finishReason: r?.finishReason,
+    steps: r?.steps?.length ?? 0,
+    outils,
+  })
+
+  if (ac.signal.aborted || r?.finishReason === 'aborted') {
+    const errTimeout = new Error("Délai d'attente dépassé")
+    console.error('[superviseur] aborted', { ts: new Date().toISOString(), durationMs: duree, finishReason: r?.finishReason })
+    throw errTimeout
+  }
+  if (r?.error) {
+    console.error('[superviseur] result error', {
+      ts: new Date().toISOString(),
+      durationMs: duree,
+      name: r.error?.name,
+      code: r.error?.code,
+      statusCode: r.error?.statusCode ?? r.error?.status,
+      message: nettoyerMessageErreur(r.error),
+    })
+    throw r.error
+  }
+
   const u = r.totalUsage ?? r.usage ?? {}
   const cout = await tracerCout({
     agent: agent.id,
@@ -105,7 +149,7 @@ export async function discuter(mode: 'multi' | 'unique', message: string, ctx: C
     texte,
     enAttenteValidation: r.finishReason === 'suspended',
     runId: r.runId,
-    outils: outilsAppeles(r),
+    outils,
     jetons: { entree: u.inputTokens ?? null, sortie: u.outputTokens ?? null, total: u.totalTokens ?? null },
     coutEur: cout,
     dureeMs: duree,
@@ -131,8 +175,9 @@ export const mastra = new Mastra({
       registerApiRoute('/carbusmart/chat', {
         method: 'POST',
         handler: async c => {
+          const tChat = Date.now()
           const corps = await c.req.json().catch(err => {
-            console.error('[carbusmart/chat] JSON invalide:', err)
+            console.error('[chat] JSON invalide:', { ts: new Date().toISOString(), message: nettoyerMessageErreur(err) })
             return {}
           })
           const message = String(corps.message ?? '').slice(0, 2000)
@@ -140,19 +185,32 @@ export const mastra = new Mastra({
           const mode = corps.mode === 'unique' ? 'unique' : 'multi'
           const ctx = contexte(c)
           const threadId = String(corps.threadId ?? `${ctx.utilisateur}-defaut`).slice(0, 100)
+          console.log('[chat] start', { ts: new Date().toISOString(), mode, msgLen: message.length, threadId })
           try {
-            return c.json(await discuter(mode, message, ctx, threadId, c.get('mastra')))
-          } catch (e) {
-            console.error('[carbusmart/chat] Erreur execution agent:', e)
+            const res = await discuter(mode, message, ctx, threadId, c.get('mastra'))
+            console.log('[chat] end', { ts: new Date().toISOString(), durationMs: Date.now() - tChat, status: 200, outils: res.outils })
+            return c.json(res)
+          } catch (e: any) {
+            const durationMs = Date.now() - tChat
             const brut = nettoyerMessageErreur(e)
-            const estQuota = /429|rate limit|tokens per minute|TPM/i.test(brut)
+            console.error('[chat] error', {
+              ts: new Date().toISOString(),
+              durationMs,
+              name: e?.name,
+              code: e?.code,
+              statusCode: e?.statusCode ?? e?.status,
+              message: brut,
+            })
+            const estQuota = e?.statusCode === 429 || e?.status === 429 || /429|rate limit|tokens per minute|TPM/i.test(brut)
             const estTimeout = /abort|timeout|délai|etimedout/i.test(brut)
+            const status = estQuota ? 429 : 503
             const erreur = estQuota
               ? "Le modèle d'IA atteint momentanément sa limite de requêtes. Veuillez réessayer dans quelques secondes."
               : estTimeout
                 ? 'La recherche a pris trop de temps. Reformulez plus simplement ou précisez une ville / un carburant.'
                 : "L'assistant n'a pas pu répondre pour le moment."
-            return c.json({ erreur, texte: erreur, enAttenteValidation: false, outils: [], fallback: true }, estQuota ? 429 : 503)
+            console.log('[chat] end', { ts: new Date().toISOString(), durationMs, status, fallback: true })
+            return c.json({ erreur, texte: erreur, enAttenteValidation: false, outils: [], fallback: true }, status)
           }
         },
       }),

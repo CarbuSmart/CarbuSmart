@@ -229,7 +229,7 @@ export const stationsProches = createTool({
     carburant: Carburant.nullish().describe('Carburant (défaut Gazole)'),
     exclureAutoroute: z.boolean().nullish().describe('Exclure autoroutes (défaut false)'),
     instant: z.string().nullish().describe('Optionnel (ignoré en flux temps réel)'),
-    limite: z.number().int().min(1).max(5).nullish().describe('Nombre max (défaut 5, max 5)'),
+    limite: z.number().int().min(1).max(20).nullish().describe('Nombre max (défaut 5, plafonné à 5)'),
   }),
   outputSchema: z.object({
     carburant: z.string(),
@@ -443,7 +443,7 @@ export const requeteSql = createTool({
     "Filtrer prix_carburant > 0 AND prix_carburant <= 5 et borner date_maj (ex. >= '2026-06-23').",
   inputSchema: z.object({
     sql: z.string().nullish().describe('Requête SELECT ou WITH … SELECT, sans point-virgule final'),
-    limite: z.number().int().min(1).max(LIMITE_LIGNES).nullish().describe('Max lignes (défaut 5, max 10)'),
+    limite: z.number().int().min(1).max(50).nullish().describe('Max lignes (défaut 5, plafonné à 10)'),
   }),
   outputSchema: z.object({
     disponible: z.boolean(),

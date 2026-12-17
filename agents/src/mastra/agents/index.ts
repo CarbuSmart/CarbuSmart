@@ -4,6 +4,51 @@ import { InMemoryStore } from '@mastra/core/storage'
 import { Memory } from '@mastra/memory'
 import { geocoderAdresse, lirePrevisions, prixTempsReel, requeteSql, stationsProches, tousLesOutils } from '../tools'
 
+function nettoyerErreurGroq(err: unknown): string {
+  return String((err as Error)?.message ?? err ?? 'Erreur inconnue').replace(/gsk_[A-Za-z0-9_-]+/g, 'gsk_***')
+}
+
+function creerFetchGroqJournalise(): typeof fetch {
+  return async (input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+    const t0 = Date.now()
+    try {
+      const res = await fetch(input, init)
+      const ms = Date.now() - t0
+      if (!res.ok) {
+        const clone = res.clone()
+        const body = await clone.text().catch(() => '')
+        console.error('[groq] HTTP error', {
+          ts: new Date().toISOString(),
+          status: res.status,
+          durationMs: ms,
+          retryAfter: res.headers.get('retry-after'),
+          remainingTokens: res.headers.get('x-ratelimit-remaining-tokens'),
+          body: nettoyerErreurGroq(body).slice(0, 300),
+          url: url.split('?')[0],
+        })
+      } else {
+        console.log('[groq] OK', {
+          ts: new Date().toISOString(),
+          status: res.status,
+          durationMs: ms,
+          remainingTokens: res.headers.get('x-ratelimit-remaining-tokens'),
+        })
+      }
+      return res
+    } catch (err: any) {
+      console.error('[groq] fetch error', {
+        ts: new Date().toISOString(),
+        durationMs: Date.now() - t0,
+        name: err?.name,
+        code: err?.code,
+        message: nettoyerErreurGroq(err),
+      })
+      throw err
+    }
+  }
+}
+
 function resoudreModeleGroq() {
   const groqApiKey = process.env.GROQ_API_KEY?.trim()
   const groqModel = process.env.GROQ_MODEL?.trim() || 'openai/gpt-oss-120b'
@@ -12,7 +57,7 @@ function resoudreModeleGroq() {
     throw new Error('GROQ_API_KEY est manquante ou vide : veuillez renseigner votre clé API Groq.')
   }
 
-  const groq = createGroq({ apiKey: groqApiKey })
+  const groq = createGroq({ apiKey: groqApiKey, fetch: creerFetchGroqJournalise() })
   return groq(groqModel.replace(/^groq\//, ''))
 }
 
@@ -23,7 +68,7 @@ export const MODELE: any = process.env.CARBUSMART_MODEL === 'mock'
 
 export const stockage = new InMemoryStore()
 
-const memoire = () => new Memory({ storage: stockage, options: { lastMessages: 2 } })
+const memoire = () => new Memory({ storage: stockage, options: { lastMessages: 4 } })
 
 const REGLES = `
 Règles :
@@ -39,7 +84,7 @@ export const agentStations = new Agent({
 - Ville/adresse/CP : geocoder-adresse puis stations-proches (rayon 10 km, max 3 stations : prix, adresse, ville, distance, date).
 - Station précise (id_pdv) : prix-temps-reel.${REGLES}`,
   model: MODELE,
-  maxRetries: 1,
+  maxRetries: 0,
   tools: { geocoderAdresse, stationsProches, prixTempsReel },
   memory: memoire(),
   defaultOptions: { maxSteps: 4 },
@@ -59,7 +104,7 @@ Patterns SQL rapides (requete-sql, limite 5) :
   SELECT date_trunc('month',p.date_maj)::date AS mois, round(avg(p.prix_carburant),3) AS prix_moyen FROM prix p WHERE p.carburant_id=1 AND p.prix_carburant>0 AND p.prix_carburant<=5 GROUP BY 1 ORDER BY 1
 - Prévisions J+7 : lire-previsions (code '83' ou nom 'Var').${REGLES}`,
   model: MODELE,
-  maxRetries: 1,
+  maxRetries: 0,
   tools: { requeteSql, lirePrevisions },
   memory: memoire(),
   defaultOptions: { maxSteps: 3 },
@@ -75,7 +120,7 @@ export const superviseur = new Agent({
 - Économies flotte (N véhicules) → calcule directement (1 800 L/an/véhicule, baisse 31 % → 5 % autoroute, écart ~0,18 €/L si non fourni ; précise que c'est une estimation).
 - Si lieu ou carburant manque, pose une seule question courte.${REGLES}`,
   model: MODELE,
-  maxRetries: 1,
+  maxRetries: 0,
   agents: { agentStations, agentAnalyse },
   memory: memoire(),
   defaultOptions: { maxSteps: 4 },
@@ -88,7 +133,7 @@ export const agentUnique = new Agent({
   description: 'Agent direct disposant des outils temps réel et analytiques.',
   instructions: `Tu réponds avec geocoder-adresse, stations-proches, prix-temps-reel (temps réel), requete-sql et lire-previsions (PostgreSQL). Si un outil renvoie disponible: false, explique-le brièvement sans inventer de chiffre.${REGLES}`,
   model: MODELE,
-  maxRetries: 1,
+  maxRetries: 0,
   tools: tousLesOutils,
   memory: memoire(),
   defaultOptions: { maxSteps: 4 },
