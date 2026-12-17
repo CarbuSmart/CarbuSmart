@@ -3,7 +3,11 @@ import { Memory } from '@mastra/memory'
 import { PostgresStore } from '@mastra/pg'
 import { geocoderAdresse, lireFlotte, lirePrevisions, preparerAlerte, prixTempsReel, requeteSql, stationsProches, tousLesOutils } from '../tools'
 
-/** Modèle : Mistral Small (hébergement UE) par défaut. Clé : MISTRAL_API_KEY. */
+/**
+ * Modèle choisi par CARBUSMART_MODEL (« fournisseur/modèle », routeur de modèles Mastra).
+ * Par défaut Mistral Small (hébergement UE, clé MISTRAL_API_KEY).
+ * Groq : CARBUSMART_MODEL=groq/openai/gpt-oss-120b et GROQ_API_KEY.
+ */
 export const MODELE: any = process.env.CARBUSMART_MODEL === 'mock'
   ? (await import('@mastra/core/test-utils/llm-mock')).createMockModel({ mockText: 'Réponse simulée pour les tests.', version: 'v2' })
   : (process.env.CARBUSMART_MODEL ?? 'mistral/mistral-small-latest')
