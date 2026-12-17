@@ -1,0 +1,8 @@
+{
+  "name": "carbusmart-e2e",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Tests de bout en bout (Playwright) : parcours conducteur et gestionnaire, ordinateur et téléphone, contrôle RGAA automatique (axe)",
+  "scripts": { "test": "playwright test" },
+  "devDependencies": { "@playwright/test": "1.63.0", "@axe-core/playwright": "^4.10.2" }
+}
