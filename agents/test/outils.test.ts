@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { RequestContext } from '@mastra/core/request-context'
 import { messageErreurPg, nettoyerErreurPg, normaliserUrlPg, RequeteRefusee, verifierSelect } from '../src/mastra/lib/db'
-import { geocoderAdresse, lirePrevisions, prixTempsReel, requeteSql, stationsProches, tousLesOutils } from '../src/mastra/tools'
+import { geocoderAdresse, lirePrevisions, normaliserCarburant, prixTempsReel, requeteSql, stationsProches, tousLesOutils } from '../src/mastra/tools'
 
 const ctx = () => {
   const rc = new RequestContext()
@@ -129,6 +129,14 @@ test('stations-proches interroge API_PRIX_URL avec instant nullish et trie par p
     )
     assert.deepEqual(sansCoords.stations, [])
     assert.ok(sansCoords.erreur)
+
+    assert.equal(normaliserCarburant('SP95-E10'), 'E10')
+    assert.equal(normaliserCarburant('diesel'), 'Gazole')
+    const inverse: any = await stationsProches.execute!(
+      { lat: 5.8788, lon: 43.1007, rayonKm: 10, carburant: 'SP95-E10', exclureAutoroute: null, instant: null, limite: null },
+      ctx(),
+    )
+    assert.equal(inverse.carburant, 'E10')
   } finally {
     if (prev === undefined) delete process.env.API_PRIX_URL
     else process.env.API_PRIX_URL = prev

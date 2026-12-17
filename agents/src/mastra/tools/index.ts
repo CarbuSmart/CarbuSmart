@@ -36,6 +36,21 @@ const COLONNE_CARBURANT: Record<CarburantNom, string> = {
   SP98: 'sp98',
 }
 
+export function normaliserCarburant(valeur?: string | null): CarburantNom {
+  const brut = (valeur ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toUpperCase()
+  if (!brut || brut === 'GAZOLE' || brut === 'DIESEL' || brut === 'GASOIL' || brut === 'B7') return 'Gazole'
+  if (brut === 'E10' || brut === 'SP95-E10' || brut === 'SP95 E10') return 'E10'
+  if (brut === 'SP95' || brut === 'E5') return 'SP95'
+  if (brut === 'SP98') return 'SP98'
+  if (brut === 'E85' || brut === 'SUPERETHANOL') return 'E85'
+  if (brut === 'GPLC' || brut === 'GPL') return 'GPLc'
+  return 'Gazole'
+}
+
 const ALIAS_DEPARTEMENTS: Record<string, string> = {
   var: '83',
   'bouches-du-rhone': '13',
@@ -223,10 +238,10 @@ export const stationsProches = createTool({
   id: 'stations-proches',
   description: 'Top 5 stations temps réel sans rupture autour de (lat, lon), triées par prix.',
   inputSchema: z.object({
-    lat: z.number().min(41).max(52).nullish().describe('Latitude (41 à 52)'),
-    lon: z.number().min(-6).max(10).nullish().describe('Longitude (-6 à 10)'),
+    lat: z.number().nullish().describe('Latitude en France métropolitaine (41 à 52)'),
+    lon: z.number().nullish().describe('Longitude en France métropolitaine (-6 à 10)'),
     rayonKm: z.number().min(0.5).max(50).nullish().describe('Rayon en km (défaut 10)'),
-    carburant: Carburant.nullish().describe('Carburant (défaut Gazole)'),
+    carburant: z.string().nullish().describe('Carburant : Gazole, SP95, E85, GPLc, E10 ou SP98 (défaut Gazole)'),
     exclureAutoroute: z.boolean().nullish().describe('Exclure autoroutes (défaut false)'),
     instant: z.string().nullish().describe('Optionnel (ignoré en flux temps réel)'),
     limite: z.number().int().min(1).max(20).nullish().describe('Nombre max (défaut 5, plafonné à 5)'),
@@ -249,7 +264,7 @@ export const stationsProches = createTool({
     erreur: z.string().optional(),
   }),
   execute: trace('stations-proches', async e => {
-    const carburant = e.carburant ?? 'Gazole'
+    const carburant = normaliserCarburant(e.carburant)
     const exclureAutoroute = e.exclureAutoroute ?? false
     const instant = e.instant ?? new Date().toISOString()
     if (e.lat == null || e.lon == null) {
@@ -259,16 +274,36 @@ export const stationsProches = createTool({
         erreur: "Coordonnées lat/lon manquantes : appelle d'abord geocoder-adresse ou demande la ville.",
       }
     }
+    let lat = e.lat
+    let lon = e.lon
+    if (lat >= -6 && lat <= 10 && lon >= 41 && lon <= 52) {
+      ;[lat, lon] = [lon, lat]
+    }
+    const rayonInitial = e.rayonKm ?? 10
     try {
-      const stations = await chercherStations({
-        lat: e.lat,
-        lon: e.lon,
-        rayonKm: e.rayonKm ?? 10,
+      let stations = await chercherStations({
+        lat,
+        lon,
+        rayonKm: rayonInitial,
         carburant,
         exclureAutoroute,
         instant,
         limite: e.limite ?? 5,
       })
+      if (stations.length === 0 && rayonInitial < 20) {
+        stations = await chercherStations({
+          lat,
+          lon,
+          rayonKm: 20,
+          carburant,
+          exclureAutoroute,
+          instant,
+          limite: e.limite ?? 5,
+        })
+      }
+      if (stations.length === 0) {
+        console.error('[stations-proches] 0 stations retournées:', { lat, lon, rayonInitial, carburant, exclureAutoroute })
+      }
       return { carburant, stations }
     } catch (err) {
       console.error('[stations-proches] Erreur API prix:', (err as Error)?.message ?? err)
@@ -515,7 +550,7 @@ export const lirePrevisions = createTool({
   description: "Lit la prévision J+7 d'un carburant ('Gazole' ou 'E10') pour un département (code ex. '83' ou nom ex. 'Var') dans prevision_prix.",
   inputSchema: z.object({
     departement: z.string().nullish().describe("Code département à 2 chiffres (ex. '83') ou nom (ex. 'Var')"),
-    carburant: Carburant.nullish().describe('Carburant (défaut Gazole)'),
+    carburant: z.string().nullish().describe('Carburant demandé (seuls Gazole et E10 sont couverts)'),
   }),
   outputSchema: z.object({
     disponible: z.boolean(),
@@ -533,7 +568,7 @@ export const lirePrevisions = createTool({
   }),
   execute: trace('lire-previsions', async ({ departement, carburant }) => {
     const dep = normaliserDepartement(departement)
-    const carb = carburant ?? 'Gazole'
+    const carb = normaliserCarburant(carburant)
     if (!dep) {
       return {
         disponible: false,
@@ -548,7 +583,7 @@ export const lirePrevisions = createTool({
         disponible: false,
         departement: dep,
         carburant: carb,
-        raison: `Aucune prévision pour le ${carb} : prevision_prix ne couvre que Gazole et E10 à J+7 en métropole.`,
+        raison: `Le modèle de prévision J+7 ne couvre que Gazole et E10 en métropole (aucune prévision disponible pour le ${carb}).`,
         dateCalcul: null,
         previsions: [],
       }
