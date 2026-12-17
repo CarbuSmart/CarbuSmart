@@ -1,11 +1,31 @@
 import { createTool } from '@mastra/core/tools'
+import { existsSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { z } from 'zod'
+import {
+  estBaseConfiguree,
+  LIMITE_LIGNES,
+  lire,
+  messageErreurPg,
+  nettoyerErreurPg,
+  RequeteRefusee,
+  selectLimite,
+} from '../lib/db'
 import { trace } from '../lib/trace'
 
 export const CARBURANTS = ['Gazole', 'SP95', 'E85', 'GPLc', 'E10', 'SP98'] as const
 export type CarburantNom = (typeof CARBURANTS)[number]
 
 const Carburant = z.enum(CARBURANTS).describe('Carburant : Gazole, SP95, E85, GPLc, E10 ou SP98')
+
+const ID_CARBURANT: Record<CarburantNom, number> = {
+  Gazole: 1,
+  SP95: 2,
+  E85: 3,
+  GPLc: 4,
+  E10: 5,
+  SP98: 6,
+}
 
 const COLONNE_CARBURANT: Record<CarburantNom, string> = {
   Gazole: 'gazole',
@@ -14,6 +34,15 @@ const COLONNE_CARBURANT: Record<CarburantNom, string> = {
   GPLc: 'gplc',
   E10: 'e10',
   SP98: 'sp98',
+}
+
+const ALIAS_DEPARTEMENTS: Record<string, string> = {
+  var: '83',
+  'bouches-du-rhone': '13',
+  'alpes-maritimes': '06',
+  vaucluse: '84',
+  'alpes-de-haute-provence': '04',
+  'hautes-alpes': '05',
 }
 
 export const DEFAULT_API_PRIX_URL =
@@ -42,6 +71,15 @@ function distanceKm(lat1: number, lon1: number, lat2: number, lon2: number): num
   return Math.round(12742 * Math.asin(Math.sqrt(x)) * 100) / 100
 }
 
+function normaliserDepartement(valeur: string | null | undefined): string | null {
+  const brut = (valeur ?? '').trim()
+  if (!brut) return null
+  const upper = brut.toUpperCase()
+  if (/^(\d{2}|2A|2B|97\d)$/.test(upper)) return upper
+  const cle = brut.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, '-')
+  return ALIAS_DEPARTEMENTS[cle] ?? null
+}
+
 async function httpJson(url: string, timeoutMs = timeoutApiMs()): Promise<any> {
   const ac = new AbortController()
   const timer = setTimeout(() => ac.abort(new Error(`Timeout API après ${timeoutMs} ms`)), timeoutMs)
@@ -55,7 +93,7 @@ async function httpJson(url: string, timeoutMs = timeoutApiMs()): Promise<any> {
     }
     return await r.json()
   } catch (e) {
-    console.error(`[httpJson] Échec appel API (${url}):`, e)
+    console.error(`[httpJson] Échec appel API (${url}):`, (e as Error)?.message ?? e)
     throw new Error(`Service externe indisponible : ${(e as Error)?.message ?? String(e)}`)
   } finally {
     clearTimeout(timer)
@@ -84,7 +122,7 @@ export async function chercherStations(o: {
   limite?: number
 }): Promise<StationProche[]> {
   const col = COLONNE_CARBURANT[o.carburant]
-  const limite = Math.min(Math.max(1, o.limite ?? 5), 20)
+  const limite = Math.min(Math.max(1, o.limite ?? 5), 10)
   const clauses = [
     `within_distance(geom, geom'POINT(${o.lon} ${o.lat})', ${o.rayonKm}km)`,
     `${col}_prix > 0`,
@@ -139,10 +177,10 @@ export async function chercherStations(o: {
   return stations.slice(0, limite)
 }
 
-// 1. Géocoder une adresse, ville ou code postal (Base Adresse Nationale)
+// 1. Géocoder une adresse, ville ou code postal (API_ADRESSE_URL uniquement)
 export const geocoderAdresse = createTool({
   id: 'geocoder-adresse',
-  description: 'Convertit une adresse, ville ou code postal français en coordonnées (lat, lon) via la Base Adresse Nationale.',
+  description: 'Convertit une adresse, ville ou code postal français en (lat, lon) via la Base Adresse Nationale.',
   inputSchema: z.object({
     adresse: z.string().nullish().describe('Adresse, ville ou code postal français'),
   }),
@@ -172,24 +210,25 @@ export const geocoderAdresse = createTool({
         lat: Number(coords[1]),
       }
     } catch (e) {
-      console.error('[geocoder-adresse] Erreur BAN:', e)
-      return { trouve: false, erreur: `Géocodage temporairement indisponible : ${(e as Error)?.message ?? String(e)}` }
+      console.error('[geocoder-adresse] Erreur BAN:', (e as Error)?.message ?? e)
+      return { trouve: false, erreur: 'Service de géocodage temporairement indisponible.' }
     }
   }),
 })
 
-// 2. Trouver les stations les moins chères autour d'une position (flux officiel temps réel)
+// 2. Trouver les stations les moins chères autour d'une position (API_PRIX_URL uniquement)
 export const stationsProches = createTool({
   id: 'stations-proches',
   description:
-    'Recherche en temps réel les stations sans rupture autour de (lat, lon) pour un carburant donné, triées par prix croissant puis distance.',
+    'Recherche en temps réel les 5 stations les moins chères sans rupture autour de (lat, lon) pour un carburant.',
   inputSchema: z.object({
     lat: z.number().min(41).max(52).nullish().describe('Latitude (41 à 52)'),
     lon: z.number().min(-6).max(10).nullish().describe('Longitude (-6 à 10)'),
     rayonKm: z.number().min(0.5).max(50).nullish().describe('Rayon en km (défaut 10)'),
     carburant: Carburant.nullish().describe('Carburant recherché (défaut Gazole)'),
     exclureAutoroute: z.boolean().nullish().describe("Exclure les stations d'autoroute (défaut false)"),
-    limite: z.number().int().min(1).max(20).nullish().describe('Nombre max de stations (défaut 5)'),
+    instant: z.string().nullish().describe('Paramètre optionnel ignoré en mode temps réel'),
+    limite: z.number().int().min(1).max(10).nullish().describe('Nombre max de stations (défaut 5)'),
   }),
   outputSchema: z.object({
     carburant: z.string(),
@@ -228,20 +267,20 @@ export const stationsProches = createTool({
       })
       return { carburant, stations }
     } catch (err) {
-      console.error('[stations-proches] Erreur API prix:', err)
+      console.error('[stations-proches] Erreur API prix:', (err as Error)?.message ?? err)
       return {
         carburant,
         stations: [],
-        erreur: `API prix carburants temporairement indisponible : ${(err as Error)?.message ?? String(err)}`,
+        erreur: 'API temps réel des prix carburants temporairement indisponible.',
       }
     }
   }),
 })
 
-// 3. Prix en temps réel d'une station précise par id_pdv (flux officiel)
+// 3. Prix en temps réel d'une station précise par id_pdv (API_PRIX_URL uniquement)
 export const prixTempsReel = createTool({
   id: 'prix-temps-reel',
-  description: "Donne tous les prix actuels et ruptures d'une station (id_pdv) depuis le flux officiel temps réel.",
+  description: "Donne les prix actuels et ruptures d'une station précise (id_pdv) depuis le flux officiel temps réel.",
   inputSchema: z.object({
     idPdv: z.number().int().positive().nullish().describe('Identifiant numérique de la station (id_pdv)'),
   }),
@@ -292,15 +331,273 @@ export const prixTempsReel = createTool({
         ruptures,
       }
     } catch (e) {
-      console.error(`[prix-temps-reel] Erreur station ${idPdv}:`, e)
+      console.error(`[prix-temps-reel] Erreur station ${idPdv}:`, (e as Error)?.message ?? e)
       return {
         idPdv,
         prix: [],
         ruptures: [],
-        erreur: `Impossible de lire les prix en temps réel : ${(e as Error)?.message ?? String(e)}`,
+        erreur: 'Impossible de lire les prix temps réel pour cette station.',
       }
     }
   }),
 })
 
-export const tousLesOutils = { geocoderAdresse, stationsProches, prixTempsReel }
+function detecterCarburantDepuisSql(sql: string): CarburantNom {
+  const norm = sql.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  for (const c of CARBURANTS) {
+    if (norm.includes(c.toLowerCase())) return c
+  }
+  const matchId = /\bcarburant_id\s*=\s*([1-6])\b/i.exec(sql)
+  if (matchId) {
+    const trouve = CARBURANTS.find(c => ID_CARBURANT[c] === Number(matchId[1]))
+    if (trouve) return trouve
+  }
+  return 'Gazole'
+}
+
+async function chargerDepJsonFallback(sql: string) {
+  if (!/\b(departement|dep)\b/i.test(sql)) return null
+  const depUrl = process.env.DEP_JSON_URL?.trim()
+  let brut: any = null
+
+  if (depUrl) {
+    try {
+      brut = await httpJson(depUrl, timeoutApiMs(6000))
+    } catch (e) {
+      console.error('[dep_json] Échec chargement DEP_JSON_URL:', (e as Error)?.message ?? e)
+      return null
+    }
+  } else {
+    const candidats = [
+      process.env.CARBUSMART_DEP_JSON_PATH?.trim(),
+      resolve(process.cwd(), 'dep.json'),
+      resolve(process.cwd(), 'site/dep.json'),
+      resolve(process.cwd(), '../site/dep.json'),
+    ].filter((x): x is string => Boolean(x))
+    for (const p of candidats) {
+      if (!existsSync(p)) continue
+      try {
+        const parsed = JSON.parse(readFileSync(p, 'utf8'))
+        if (parsed && parsed.type !== 'FeatureCollection') {
+          brut = parsed
+          break
+        }
+      } catch (e) {
+        console.error(`[dep_json] Lecture impossible (${p}):`, (e as Error)?.message ?? e)
+      }
+    }
+  }
+
+  if (!brut || typeof brut !== 'object' || brut.type === 'FeatureCollection') return null
+  const carburant = detecterCarburantDepuisSql(sql)
+  const bloc = brut[carburant] ?? brut.dep?.[carburant]
+  if (!bloc || typeof bloc !== 'object' || Array.isArray(bloc)) return null
+
+  const lignes = Object.entries<any>(bloc)
+    .map(([dep, val]) => {
+      if (Array.isArray(val)) {
+        return { departement: dep, carburant, prix_moyen: Number(val[0]), prix_min: Number(val[1]), nb_stations: Number(val[2] ?? 0) }
+      }
+      if (typeof val === 'number') {
+        return { departement: dep, carburant, prix_moyen: val }
+      }
+      if (val && typeof val === 'object') {
+        return {
+          departement: dep,
+          carburant,
+          prix_moyen: Number(val.prixMoyen ?? val.prix_moyen ?? val.moyen),
+        }
+      }
+      return null
+    })
+    .filter((x): x is NonNullable<typeof x> => Boolean(x && x.prix_moyen > 0 && x.prix_moyen <= 5))
+    .sort((a, b) => a.prix_moyen - b.prix_moyen)
+    .slice(0, 5)
+
+  if (!lignes.length) return null
+  return {
+    disponible: true as const,
+    source: 'dep_json' as const,
+    colonnes: Object.keys(lignes[0]),
+    lignes,
+    tronque: Object.keys(bloc).length > 5,
+  }
+}
+
+// 4. Requête SQL analytique en lecture seule (PostgreSQL READER_DATABASE_URL, repli optionnel DEP_JSON_URL)
+export const requeteSql = createTool({
+  id: 'requete-sql',
+  description:
+    'Exécute un SELECT lecture seule sur PostgreSQL (tables : prix, v_station, v_dernier_prix, carburant 1=Gazole..6=SP98, departement, region). Filtrer prix_carburant > 0 AND prix_carburant <= 5.',
+  inputSchema: z.object({
+    sql: z.string().nullish().describe('Requête SELECT ou WITH … SELECT, sans point-virgule final'),
+    limite: z.number().int().min(1).max(LIMITE_LIGNES).nullish().describe('Nombre max de lignes (défaut 5, max 20)'),
+  }),
+  outputSchema: z.object({
+    disponible: z.boolean(),
+    raison: z.string().optional(),
+    source: z.enum(['postgres', 'dep_json']).optional(),
+    colonnes: z.array(z.string()),
+    lignes: z.array(z.record(z.string(), z.unknown())),
+    tronque: z.boolean(),
+  }),
+  execute: trace('requete-sql', async ({ sql, limite }) => {
+    const reqSql = (sql ?? '').trim()
+    if (reqSql.length < 10) {
+      return { disponible: false, raison: 'Requête SQL manquante ou invalide.', colonnes: [], lignes: [], tronque: false }
+    }
+
+    if (!estBaseConfiguree()) {
+      const repli = await chargerDepJsonFallback(reqSql)
+      if (repli) return repli
+      console.error('[requete-sql] Base PostgreSQL non configurée (READER_DATABASE_URL absente)')
+      return {
+        disponible: false,
+        raison: "La base de données analytique PostgreSQL n'est pas configurée.",
+        colonnes: [],
+        lignes: [],
+        tronque: false,
+      }
+    }
+
+    try {
+      const r = await selectLimite(reqSql, [], limite ?? 5)
+      if (!r.lignes.length) {
+        const repli = await chargerDepJsonFallback(reqSql)
+        if (repli) return repli
+        return {
+          disponible: false,
+          raison: 'Aucune donnée analytique disponible en base pour cette requête.',
+          source: 'postgres' as const,
+          colonnes: r.colonnes,
+          lignes: [],
+          tronque: false,
+        }
+      }
+      return { disponible: true, source: 'postgres' as const, ...r }
+    } catch (e) {
+      const info = nettoyerErreurPg(e)
+      console.error('[requete-sql] Erreur:', info.code ?? 'SQL', info.message)
+      if (e instanceof RequeteRefusee) {
+        return { disponible: false, raison: info.message, colonnes: [], lignes: [], tronque: false }
+      }
+      const repli = await chargerDepJsonFallback(reqSql)
+      if (repli) return repli
+      return {
+        disponible: false,
+        raison: messageErreurPg(e),
+        colonnes: [],
+        lignes: [],
+        tronque: false,
+      }
+    }
+  }),
+})
+
+// 5. Lire les prévisions J+7 sur PostgreSQL (READER_DATABASE_URL)
+export const lirePrevisions = createTool({
+  id: 'lire-previsions',
+  description: "Lit la prévision J+1 à J+7 d'un carburant pour un département (code 2 chiffres, ex. '83') dans PostgreSQL.",
+  inputSchema: z.object({
+    departement: z.string().nullish().describe("Code du département à 2 chiffres (ex. '83')"),
+    carburant: Carburant.nullish().describe('Carburant (défaut Gazole)'),
+  }),
+  outputSchema: z.object({
+    disponible: z.boolean(),
+    raison: z.string().optional(),
+    departement: z.string().optional(),
+    carburant: z.string().optional(),
+    dateCalcul: z.string().nullable(),
+    modeleRetenu: z.string().nullable(),
+    maeRetenu: z.number().nullable(),
+    maeNaive: z.number().nullable(),
+    jours: z.array(z.object({ date: z.string(), horizon: z.number(), prix: z.number(), bas: z.number(), haut: z.number() })),
+  }),
+  execute: trace('lire-previsions', async ({ departement, carburant }) => {
+    const dep = normaliserDepartement(departement)
+    const carb = carburant ?? 'Gazole'
+    if (!dep) {
+      return {
+        disponible: false,
+        carburant: carb,
+        raison: "Code département manquant ou invalide (attendu : 2 chiffres, ex. '83').",
+        dateCalcul: null,
+        modeleRetenu: null,
+        maeRetenu: null,
+        maeNaive: null,
+        jours: [],
+      }
+    }
+    if (!estBaseConfiguree()) {
+      console.error('[lire-previsions] Base PostgreSQL non configurée (READER_DATABASE_URL absente)')
+      return {
+        disponible: false,
+        departement: dep,
+        carburant: carb,
+        raison: "Les prévisions à 7 jours nécessitent la base PostgreSQL (non configurée actuellement).",
+        dateCalcul: null,
+        modeleRetenu: null,
+        maeRetenu: null,
+        maeNaive: null,
+        jours: [],
+      }
+    }
+
+    try {
+      const rows = await lire<any>(
+        `SELECT date_calcul::text, date_cible::text, horizon_j, modele, prix_prevu::float, borne_basse::float, borne_haute::float, mae::float, modele_retenu
+         FROM prevision_prix WHERE id_departement = $1 AND carburant_id = $2
+           AND date_calcul = (SELECT max(date_calcul) FROM prevision_prix WHERE id_departement = $1 AND carburant_id = $2)
+         ORDER BY horizon_j LIMIT 14`,
+        [dep, ID_CARBURANT[carb]],
+      )
+      const retenus = rows.filter(r => r.modele_retenu)
+      const naive = rows.filter(r => r.modele === 'naive')
+      if (!retenus.length) {
+        return {
+          disponible: false,
+          departement: dep,
+          carburant: carb,
+          raison: `Aucune prévision disponible en base pour le ${carb} dans le département ${dep}.`,
+          dateCalcul: rows[0]?.date_calcul ?? null,
+          modeleRetenu: null,
+          maeRetenu: null,
+          maeNaive: null,
+          jours: [],
+        }
+      }
+      return {
+        disponible: true,
+        departement: dep,
+        carburant: carb,
+        dateCalcul: rows[0]?.date_calcul ?? null,
+        modeleRetenu: retenus[0]?.modele ?? null,
+        maeRetenu: retenus.reduce((s, r) => s + r.mae, 0) / retenus.length,
+        maeNaive: naive.length ? naive.reduce((s, r) => s + r.mae, 0) / naive.length : null,
+        jours: retenus.slice(0, 7).map(r => ({
+          date: r.date_cible,
+          horizon: r.horizon_j,
+          prix: r.prix_prevu,
+          bas: r.borne_basse,
+          haut: r.borne_haute,
+        })),
+      }
+    } catch (e) {
+      const info = nettoyerErreurPg(e)
+      console.error('[lire-previsions] Erreur PG:', info.code ?? 'ERR', info.message)
+      return {
+        disponible: false,
+        departement: dep,
+        carburant: carb,
+        raison: messageErreurPg(e),
+        dateCalcul: null,
+        modeleRetenu: null,
+        maeRetenu: null,
+        maeNaive: null,
+        jours: [],
+      }
+    }
+  }),
+})
+
+export const tousLesOutils = { geocoderAdresse, stationsProches, prixTempsReel, requeteSql, lirePrevisions }

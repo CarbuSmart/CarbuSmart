@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { RequestContext } from '@mastra/core/request-context'
-import { geocoderAdresse, prixTempsReel, stationsProches, tousLesOutils } from '../src/mastra/tools'
+import { nettoyerErreurPg, normaliserUrlPg, RequeteRefusee, verifierSelect } from '../src/mastra/lib/db'
+import { geocoderAdresse, lirePrevisions, prixTempsReel, requeteSql, stationsProches, tousLesOutils } from '../src/mastra/tools'
 
 const ctx = () => {
   const rc = new RequestContext()
@@ -14,7 +15,27 @@ const ctx = () => {
 test('tous les inputSchema des outils utilisent .nullish() sans .default()', () => {
   const src = readFileSync(new URL('../src/mastra/tools/index.ts', import.meta.url), 'utf8')
   assert.doesNotMatch(src, /\.default\(/)
-  assert.deepEqual(Object.keys(tousLesOutils).sort(), ['geocoderAdresse', 'prixTempsReel', 'stationsProches'])
+  assert.deepEqual(Object.keys(tousLesOutils).sort(), [
+    'geocoderAdresse',
+    'lirePrevisions',
+    'prixTempsReel',
+    'requeteSql',
+    'stationsProches',
+  ])
+})
+
+test('db.ts normalise postgresql+psycopg://, masque les secrets et bloque le SQL non-SELECT', () => {
+  assert.equal(normaliserUrlPg('postgresql+psycopg://u:p@h:5432/db'), 'postgresql://u:p@h:5432/db')
+  assert.equal(normaliserUrlPg('   '), null)
+
+  const nettoye = nettoyerErreurPg(new Error('connect failed postgresql+psycopg://reader:monSecret@db:5432/carbu password=abc'))
+  assert.doesNotMatch(nettoye.message, /monSecret|abc/)
+  assert.match(nettoye.message, /postgresql:\/\/\*\*\*/)
+
+  for (const sql of ['DELETE FROM prix', 'SELECT 1; DROP TABLE prix', 'select * from flotte', 'select pg_sleep(5)']) {
+    assert.throws(() => verifierSelect(sql), RequeteRefusee, sql)
+  }
+  assert.equal(verifierSelect('SELECT count(*) FROM station'), 'SELECT count(*) FROM station')
 })
 
 test('geocoder-adresse interroge API_ADRESSE_URL et gère les erreurs proprement', async () => {
@@ -42,7 +63,7 @@ test('geocoder-adresse interroge API_ADRESSE_URL et gère les erreurs proprement
   }
 })
 
-test('stations-proches interroge API_PRIX_URL, trie par prix et supporte les paramètres nullish', async () => {
+test('stations-proches interroge API_PRIX_URL avec instant nullish et trie par prix', async () => {
   const srv = createServer((_req, res) => {
     res.writeHead(200, { 'content-type': 'application/json' })
     res.end(
@@ -80,7 +101,7 @@ test('stations-proches interroge API_PRIX_URL, trie par prix et supporte les par
   process.env.API_PRIX_URL = `http://127.0.0.1:${port}/records`
   try {
     const r: any = await stationsProches.execute!(
-      { lat: 43.1007, lon: 5.8788, rayonKm: null, carburant: null, exclureAutoroute: null, limite: null },
+      { lat: 43.1007, lon: 5.8788, rayonKm: null, carburant: null, exclureAutoroute: null, instant: null, limite: null },
       ctx(),
     )
     assert.equal(r.carburant, 'Gazole')
@@ -90,7 +111,7 @@ test('stations-proches interroge API_PRIX_URL, trie par prix et supporte les par
     assert.equal(r.stations[1].automate24, true)
 
     const sansCoords: any = await stationsProches.execute!(
-      { lat: null, lon: null, rayonKm: null, carburant: null, exclureAutoroute: null, limite: null },
+      { lat: null, lon: null, rayonKm: null, carburant: null, exclureAutoroute: null, instant: null, limite: null },
       ctx(),
     )
     assert.deepEqual(sansCoords.stations, [])
@@ -139,6 +160,55 @@ test('prix-temps-reel filtre les prix aberrants et gère les erreurs API', async
   } finally {
     if (prev === undefined) delete process.env.API_PRIX_URL
     else process.env.API_PRIX_URL = prev
+    await new Promise<void>(r => srv.close(() => r()))
+  }
+})
+
+test('requete-sql et lire-previsions se dégradent gracieusement sans READER_DATABASE_URL et gèrent DEP_JSON_URL', async () => {
+  const prevDb = process.env.READER_DATABASE_URL
+  const prevDep = process.env.DEP_JSON_URL
+  delete process.env.READER_DATABASE_URL
+  delete process.env.DEP_JSON_URL
+
+  const srv = createServer((_req, res) => {
+    res.writeHead(200, { 'content-type': 'application/json' })
+    res.end(
+      JSON.stringify({
+        SP98: {
+          '83': [1.813, 1.722, 142],
+          '84': [1.815, 1.706, 78],
+          '13': [1.819, 1.719, 221],
+          '04': [1.838, 1.749, 37],
+          '06': [1.856, 1.755, 125],
+        },
+      }),
+    )
+  })
+  await new Promise<void>(r => srv.listen(0, '127.0.0.1', () => r()))
+  const { port } = srv.address() as any
+
+  try {
+    const sqlSansDb: any = await requeteSql.execute!({ sql: 'SELECT count(*) FROM station', limite: null }, ctx())
+    assert.equal(sqlSansDb.disponible, false)
+    assert.ok(sqlSansDb.raison)
+
+    const prevSansDb: any = await lirePrevisions.execute!({ departement: '83', carburant: null }, ctx())
+    assert.equal(prevSansDb.disponible, false)
+    assert.deepEqual(prevSansDb.jours, [])
+    assert.ok(prevSansDb.raison)
+
+    process.env.DEP_JSON_URL = `http://127.0.0.1:${port}/dep.json`
+    const sqlDep: any = await requeteSql.execute!(
+      { sql: 'SELECT id_departement, avg(prix_carburant) FROM prix JOIN departement USING(id_departement) WHERE carburant_id = 6 GROUP BY 1', limite: null },
+      ctx(),
+    )
+    assert.equal(sqlDep.disponible, true)
+    assert.equal(sqlDep.source, 'dep_json')
+    assert.equal(sqlDep.lignes[0].departement, '83')
+  } finally {
+    if (prevDb !== undefined) process.env.READER_DATABASE_URL = prevDb
+    if (prevDep === undefined) delete process.env.DEP_JSON_URL
+    else process.env.DEP_JSON_URL = prevDep
     await new Promise<void>(r => srv.close(() => r()))
   }
 })

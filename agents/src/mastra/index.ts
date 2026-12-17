@@ -2,26 +2,27 @@ import { Mastra } from '@mastra/core/mastra'
 import { RequestContext } from '@mastra/core/request-context'
 import { registerApiRoute, SimpleAuth } from '@mastra/core/server'
 import { MCPServer } from '@mastra/mcp'
-import { agentStations, agentUnique, stockage, superviseur } from './agents'
+import { agentAnalyse, agentStations, agentUnique, stockage, superviseur } from './agents'
 import { tracerCout } from './lib/trace'
-import { geocoderAdresse, prixTempsReel, stationsProches } from './tools'
+import { geocoderAdresse, lirePrevisions, prixTempsReel, requeteSql, stationsProches } from './tools'
 
 /**
- * Serveur Mastra de CarbuSmart (mode 100 % API publiques temps réel, sans PostgreSQL).
+ * Serveur Mastra de CarbuSmart (architecture hybride : API publiques temps réel + PostgreSQL analytique optionnel).
  * - Protégé par un jeton partagé (MASTRA_API_TOKEN) lorsque NODE_ENV=production.
+ * - Stockage mémoire (InMemoryStore) sans dépendance à MASTRA_DATABASE_URL.
  * - Construit avec `mastra build` SANS l'option --studio.
  */
 
 const JETON = process.env.MASTRA_API_TOKEN
 if (!JETON && process.env.NODE_ENV === 'production') throw new Error('MASTRA_API_TOKEN obligatoire en production')
 
-/** Serveur MCP (bonus) : outils temps réel en lecture seule. */
+/** Serveur MCP (bonus) : outils temps réel et analytiques en lecture seule. */
 export const mcpCarbuSmart = new MCPServer({
   id: 'carbusmart-outils',
-  name: 'CarbuSmart — outils prix carburants temps réel',
+  name: 'CarbuSmart — outils prix carburants',
   version: '1.0.0',
-  description: 'Géocodage BAN, stations proches et prix temps réel (flux officiel prix-carburants).',
-  tools: { prixTempsReel, geocoderAdresse, stationsProches },
+  description: 'Stations temps réel (API officielles) et analyses/prévisions en lecture seule.',
+  tools: { prixTempsReel, geocoderAdresse, stationsProches, requeteSql, lirePrevisions },
 })
 
 type Contexte = { utilisateur: string; entrepriseId: number | null; role: string }
@@ -107,7 +108,7 @@ export async function discuter(mode: 'multi' | 'unique', message: string, ctx: C
 }
 
 export const mastra = new Mastra({
-  agents: { superviseur, agentStations, agentUnique },
+  agents: { superviseur, agentStations, agentAnalyse, agentUnique },
   storage: stockage,
   mcpServers: { mcpCarbuSmart },
   server: {
