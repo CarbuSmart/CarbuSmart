@@ -39,7 +39,8 @@ Flux : API open data → collecte → PostgreSQL ; prévision quotidienne → `p
 - **Garde-fous** : aucune écriture ni envoi sans validation ; `maxSteps` par agent (5 à 8) ; chaque appel d'outil tracé dans `mastra.journal_outil` (utilisateur, entrée, statut, durée, erreur) ; chaque appel au modèle tracé dans `mastra.cout_appel` (jetons, coût €).
 - **Serveur** : routes `/carbusmart/chat`, `/carbusmart/validations`, `/carbusmart/validations/decision`, `/carbusmart/workflows/:id/demarrer`, `/carbusmart/sante` ; authentification par `MASTRA_API_TOKEN` ; serveur MCP `carbusmart-outils` (outils en lecture seule) sur `/api/mcp/carbusmart-outils/mcp`. Build sans Studio ; aucun domaine dans Coolify.
 - **Évaluation** : `npm run eval` (20 questions, bonnes réponses calculées en SQL au moment du test) compare agent unique et superviseur : réponse juste, bons outils, temps, jetons, coût → `eval/resultats.md` et `.csv`. Nécessite `MISTRAL_API_KEY`.
-- Tests : `npm test` (outils, cloisonnement, workflows avec modèle simulé et vraie base).
+- Tests : `npm test` (choix du fournisseur, outils, cloisonnement, workflows avec modèle simulé et vraie base).
+- Fournisseur de modèle : `CARBUSMART_MODEL` au format « fournisseur/modèle » (routeur de modèles Mastra). Mistral Small par défaut (hébergement UE). Groq possible : `CARBUSMART_MODEL=groq/openai/gpt-oss-120b` avec `GROQ_API_KEY`. Groq est une entreprise américaine : seules la question et des données agrégées sont envoyées, jamais de donnée nominative. Relancer `npm run eval` après tout changement de modèle pour comparer.
 
 ## 5. API REST (`plateforme/api`, NestJS)
 Toutes les routes sous `/api`, protégées par jeton Keycloak sauf `/sante` et `/config`.
@@ -57,7 +58,9 @@ Toutes les routes sous `/api`, protégées par jeton Keycloak sauf `/sante` et `
 | GET / POST | `/validations`, `/validations/decision` | gestionnaire, chargé de clientèle | écran de validation ; seule écriture : `alerte_client` après approbation |
 | POST | `/workflows/rapport-hebdo` | chargé de clientèle | lance le rapport d'un client |
 
-Cloisonnement : `entreprise_id` vient du jeton (attribut Keycloak modifiable par un administrateur seulement) ; seul le rôle `charge_clientele` peut cibler une autre entreprise. Entrées validées par Zod (400 sinon). Tests : `npm test` (14 tests : accès, cloisonnement, recherche, simulateur, validation humaine).
+Cloisonnement : `entreprise_id` vient du jeton (attribut Keycloak modifiable par un administrateur seulement) ; seul le rôle `charge_clientele` peut cibler une autre entreprise. Entrées validées par Zod (400 sinon). Tests : `npm test` (27 tests : accès, cloisonnement, recherche, simulateur, validation humaine, et `test/securite.test.ts` : contrôle d'accès, injections SQL, fuites de secrets, en-têtes, limitation de requêtes).
+
+Sécurité HTTP (`src/securite.ts`) : en-têtes CSP, HSTS, X-Frame-Options, nosniff, Referrer-Policy, Permissions-Policy ; limitation de requêtes en mémoire (429 + `Retry-After`) : `LIMITE_API_MINUTE` (120/min), `LIMITE_ASSISTANT_MINUTE` (6/min), `LIMITE_ASSISTANT_JOUR` (60/jour), par utilisateur connecté sinon par IP. Limite connue : compteurs en mémoire, remis à zéro au redémarrage et non partagés si plusieurs instances.
 
 ## 6. Gestion des accès (Keycloak)
 1. Coolify → New resource → Service → **Keycloak**, domaine `https://auth.carbulis.duckdns.org`. Mot de passe administrateur saisi par vous.
@@ -66,9 +69,10 @@ Cloisonnement : `entreprise_id` vient du jeton (attribut Keycloak modifiable par
 
 ## 7. Déploiement Coolify (variables, jamais dans Git)
 - `carbusmart-collecte` : `DATABASE_URL` (rôle admin ETL).
-- `carbusmart-agents` : `MISTRAL_API_KEY`, `READER_DATABASE_URL`, `MASTRA_DATABASE_URL`, `MASTRA_API_TOKEN` (voir `agents/.env.example`). Nom de conteneur réseau : `carbusmart-agents`.
-- `carbusmart-plateforme` : `APP_DATABASE_URL`, `KEYCLOAK_ISSUER`, `KEYCLOAK_PUBLIC_URL`, `MASTRA_URL`, `MASTRA_API_TOKEN` (voir `plateforme/.env.example`). Port 3000.
-- Ordre : migration 06 → collecte (premier passage manuel) → prévision → agents → Keycloak → plateforme. Branches `feat/…` → PR → préproduction → `main`.
+- `carbusmart-supervision` (tâche planifiée `*/5 * * * *`, même image, commande `python supervision.py`) : voir `etl/supervision.env.example`.
+- `carbusmart-agents` : `CARBUSMART_MODEL` et la clé du fournisseur (`MISTRAL_API_KEY` pour Mistral, `GROQ_API_KEY` pour Groq), `READER_DATABASE_URL`, `MASTRA_DATABASE_URL`, `AGENT_SQL_DATABASE_URL` (rôle `agent_sql_datacarbu`, migration 07), `COUT_MAX_JOUR_EUR`, `MASTRA_API_TOKEN` (voir `agents/.env.example`). Nom de conteneur réseau : `carbusmart-agents`.
+- `carbusmart-plateforme` : `APP_DATABASE_URL`, `KEYCLOAK_ISSUER`, `KEYCLOAK_PUBLIC_URL`, `MASTRA_URL`, `MASTRA_API_TOKEN`, `LIMITE_*` (voir `plateforme/.env.example`). Port 3000.
+- Ordre : migrations 06, 07, 08 → `ALTER ROLE agent_sql_datacarbu PASSWORD '…'` (saisi par vous) → collecte (premier passage manuel) → prévision → agents → Keycloak → plateforme. Branches `feat/…` → PR → préproduction → `main`.
 
 ## 8. Écarts par rapport aux maquettes de Léa (justifiés)
 | Écart | Raison |
@@ -85,6 +89,34 @@ Cloisonnement : `entreprise_id` vient du jeton (attribut Keycloak modifiable par
 L'interface applique la nouvelle charte du design system CarbuSmart (maquettes Claude Design, décembre 2026) : thème clair uniquement, police Inter, couleur d'accent #C2410C, rayons de 4, 6 et 8 px, pas de bordure décorative, menu latéral clair avec barre d'accent sur l'entrée active, barre de navigation en bas sur mobile (sous 860 px). Les jetons sont définis en tête de `plateforme/web/src/styles.css`. La palette de la carte va de l'orange foncé (moins cher) au gris (plus cher). Les écrans prévus par les maquettes mais pas encore codés (portefeuille, recommandations, administration, profils) restent à développer.
 
 ## 9. Exploitation
-- Santé : `GET /api/sante` (plateforme), `/carbusmart/sante` (agents, réseau interne).
+- Santé : `GET /api/sante` (plateforme), `/carbusmart/sante` (agents, réseau interne ; renvoie aussi la dépense du jour et le plafond).
 - Suivi : `SELECT * FROM journal_collecte ORDER BY debut DESC LIMIT 20;` ; coût IA : `SELECT date_trunc('day', appele_le), sum(cout_eur) FROM mastra.cout_appel GROUP BY 1;`
-- Sauvegarde quotidienne PostgreSQL (03:00) vers S3 et test de restauration : voir la procédure de migration.
+
+### Supervision et alertes (`etl/supervision.py`)
+Toutes les 5 minutes : (1) chaque URL de `SUPERVISION_URLS` doit répondre 200 en moins de 10 s ; (2) alerte si les 3 derniers passages de collecte sont en échec ou si aucun succès depuis 90 min ; (3) alerte si la dépense LLM du jour dépasse `SEUIL_COUT_JOUR_EUR` (1,50 €), avant le plafond dur côté agents (`COUT_MAX_JOUR_EUR`, 2 € : l'assistant répond alors 503). Alertes envoyées au webhook `ALERTE_WEBHOOK_URL`, une fois par problème puis un rappel par heure (table `supervision_alerte`, migration 08). Tests : `etl/tests/test_supervision.py`.
+Limite : la supervision tourne sur le même serveur. Ajouter une sonde **externe** (Uptime Kuma sur une autre machine, ou un service de surveillance en ligne gratuit) sur `https://carbusmart.carbulis.duckdns.org/api/sante` pour être prévenu si le serveur entier tombe.
+
+### Sauvegarde et test de restauration
+Sauvegarde : Coolify → ressource PostgreSQL → Backups → planification `0 3 * * *`, rétention 14 jours, destination S3 (identifiants saisis par vous).
+Test de restauration (une fois par mois, et obligatoirement avant la mise en production), **sur une base à part, jamais sur la base de production** :
+```bash
+# 1. Récupérer la dernière sauvegarde (Coolify → Backups → Download, ou depuis le S3)
+# 2. Restaurer dans une base temporaire sur le serveur
+docker exec -i <conteneur-postgres> psql -U postgres -c "CREATE DATABASE restauration_test"
+gunzip -c sauvegarde.dmp.gz | docker exec -i <conteneur-postgres> pg_restore -U postgres -d restauration_test --no-owner
+# 3. Vérifier : volumes et fraîcheur comparables à la production
+docker exec -i <conteneur-postgres> psql -U postgres -d restauration_test -c "SELECT count(*), max(date_maj) FROM prix" -c "SELECT count(*) FROM station" -c "SELECT max(debut) FROM journal_collecte"
+# 4. Noter la durée totale (objectif < 30 min) et le résultat dans le rapport de recette, puis supprimer la base temporaire
+docker exec -i <conteneur-postgres> psql -U postgres -c "DROP DATABASE restauration_test"
+```
+
+## 10. Tests automatisés et intégration continue
+| Lot | Commande | Contenu |
+|---|---|---|
+| ETL | `cd etl && pytest -q tests` | collecte (idempotence, reprises, aberrants conservés), prévisions, supervision — 17 tests |
+| API | `cd plateforme/api && npm test` | fonctionnel + sécurité OWASP — 27 tests |
+| Agents | `cd agents && npm test` | outils Zod, workflows HITL, filtre SQL (17 attaques), budget, fournisseur — 18 tests |
+| Web | `cd plateforme/web && npm test` | composants React — 8 tests |
+| E2E | `cd plateforme/e2e && npx playwright test` | parcours conducteur, carte, flotte, validation, clavier, audit RGAA axe ; ordinateur et téléphone — 15 tests |
+
+CI : `.github/workflows/ci.yml` à chaque PR (base PostgreSQL éphémère construite par `tests/ci/creer_base.sh` : schéma 02, migrations 06/07/08 jouées deux fois pour vérifier l'idempotence, jeu d'essai du Var `tests/ci/jeu_essai_83.sql`) + job sécurité (gitleaks sur tout l'historique Git, `npm audit` en production, `pip-audit`). Réévaluation des agents avec le vrai modèle : `.github/workflows/eval-agents.yml`, lancement manuel (secrets à créer dans GitHub).
