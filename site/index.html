@@ -462,13 +462,13 @@ body.connexion .app,body.connexion .skip{display:none}
 <section class="v" id="v-assistant" aria-labelledby="h-as">
   <div class="top">
     <div><h1 id="h-as">Posez votre question sur les prix</h1><p class="muted" style="margin:8px 0 0">L'agent superviseur oriente la demande vers l'agent de recherche, d'analyse ou d'accompagnement.</p></div>
-    <span class="stamp">Prototype : réponses calculées sur les données, sans modèle de langage</span>
+    <span class="stamp">Assistant IA connecté · Serveur Mastra (Groq)</span>
   </div>
   <div class="chat">
     <span class="ch-h">Assistant CarbuSmart</span>
     <div class="msgs" id="msgs" aria-live="polite"></div>
     <div class="sugg" id="sugg"></div>
-    <form class="ask" id="askf"><label for="q" class="sr">Votre question</label><input id="q" placeholder="Ex. : SP98 le moins cher près de Toulon" autocomplete="off"><button class="btn p" type="submit">Envoyer</button></form>
+    <form class="ask" id="askf"><label for="q" class="sr">Votre question</label><input id="q" placeholder="Ex. : SP98 le moins cher près de Toulon" autocomplete="off" maxlength="2000"><button class="btn p" id="ask-btn" type="submit">Envoyer</button></form>
   </div>
 </section>
 
@@ -717,24 +717,63 @@ $('#r-ok').onclick=()=>{CL[cur].s='ok';pro()};$('#r-no').onclick=()=>{CL[cur].s=
 // ===== assistant
 const SUG=['Gazole le moins cher près de La Seyne-sur-Mer','Quel département est le moins cher en SP98 ?','Prévision du gazole à 7 jours','Combien économiser avec 50 véhicules ?'];
 $('#sugg').innerHTML=SUG.map(s=>`<button type="button">${esc(s)}</button>`).join('');
-function add(cls,who,html,src){const m=document.createElement('div');m.className='m '+cls;m.innerHTML=`<span class="who">${esc(who)}</span>${html}${src?`<span class="src">${esc(src)}</span>`:''}`;$('#msgs').append(m);$('#msgs').scrollTop=1e6}
-const SRC='Source : open data prix-carburants, relevés au 31/01/2026';
-function answer(q){
-  const n=norm(q),c=CARBS.find(x=>n.includes(norm(x)))||'Gazole';
-  const vil=Object.keys(VC).find(v=>n.includes(norm(v)))||(n.includes('toulon')?'Toulon':'La Seyne-Sur-Mer');
-  if(/prevision|j7|semaine|7jours|demain/.test(n)){const v=Object.values(D.daily[c in D.daily?c:'Gazole']),l=v.at(-1);return add('a','Agent d\'analyse de flotte',`<p style="margin:0">Pour le ${esc(c)} dans le Var, la meilleure estimation au 07/02 reste <b>${fp(l)} €/L</b>, à ± 0,049 €/L. Notre modèle Ridge ne bat pas encore la référence naïve, donc je ne présente pas de tendance comme une certitude.</p>`,SRC)}
-  if(/econom|simul|vehicule|flotte/.test(n)){const m=q.match(/\d+/),v=m?+m[0]:50,L=v*1800,g=L*.26*(D.route['Gazole|Autoroute']-D.route['Gazole|Route']);return add('a','Agent d\'analyse de flotte',`<p style="margin:0">Avec ${v} véhicules (environ ${L.toLocaleString('fr-FR')} L par an), passer de 31 % à 5 % de pleins sur autoroute ferait gagner environ <b>${Math.round(g).toLocaleString('fr-FR')} € par an</b>. C'est une estimation : ajustez vos chiffres dans le simulateur du cockpit.</p>`,'Écart autoroute/route mesuré dans le Var en janvier 2026')}
-  if(/departement|region|compar|zone/.test(n)){const e=Object.entries(D.dep[c]).sort((a,b)=>a[1][0]-b[1][0]);return add('a','Agent d\'analyse de flotte',`<p style="margin:0">${esc(c)}, prix moyen par département :</p><ol>${e.map(([k,x])=>`<li>${esc(dep[k])} : ${fp(x[0])} €/L</li>`).join('')}</ol>`,SRC)}
-  if(/moinscher|station|plein|pres|proche|ou/.test(n)){const sv={...st};st.carb=c;st.ville=vil;st.ray=10;st.noauto=true;const{res}=compute();Object.assign(st,sv);const f=res.filter(r=>!r.old).slice(0,3);
-    if(!f.length)return add('a','Agent de recherche de stations','<p style="margin:0">Je ne trouve pas de station avec un prix récent pour ce carburant dans 10 km. Voulez-vous élargir le rayon ?</p>');
-    return add('a','Agent de recherche de stations',`<p style="margin:0">${esc(c)} près de ${esc(vil)}, stations ouvertes hors autoroute :</p><ol>${f.map(r=>`<li><b>${fp(r.p)} €/L</b>, ${esc(r.s.adresse)}, ${esc(r.s.ville)} (${fp(r.d,1)} km, prix du ${esc(fd(r.date))})</li>`).join('')}</ol>`,SRC)}
-  add('a','Agent superviseur','<p style="margin:0">Je peux chercher une station, comparer des départements, donner une prévision à 7 jours ou estimer des économies. Pouvez-vous préciser votre demande ?</p>');
+function add(cls,who,html,src){const m=document.createElement('div');m.className='m '+cls;m.innerHTML=`<span class="who">${esc(who)}</span>${html}${src?`<span class="src">${esc(src)}</span>`:''}`;$('#msgs').append(m);$('#msgs').scrollTop=1e6;return m}
+const chatThread='web-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8);
+let chatBusy=false;
+function setChatBusy(busy){
+  chatBusy=busy;
+  $('#q').disabled=busy;
+  $('#ask-btn').disabled=busy;
+  $('#ask-btn').textContent=busy?'Envoi…':'Envoyer';
+  $('#sugg').querySelectorAll('button').forEach(b=>{b.disabled=busy});
 }
-function ask(q){if(!q.trim())return;add('u','Vous',`<p style="margin:0">${esc(q)}</p>`);answer(q)}
-$('#askf').onsubmit=e=>{e.preventDefault();ask($('#q').value);$('#q').value=''};
+function nomAgent(outils){
+  const s=(outils||[]).join(' ');
+  if(/agent-stations|agentStations|stations-proches|geocoder-adresse|prix-temps-reel/i.test(s))return 'Agent de recherche de stations';
+  if(/agent-analyse|agentAnalyse|requete-sql|lire-previsions/i.test(s))return "Agent d'analyse des prix";
+  if(/agent-accompagnement|agentAccompagnement|lire-flotte|preparer-alerte/i.test(s))return "Agent d'accompagnement client";
+  return 'Agent superviseur';
+}
+async function ask(q){
+  const msg=String(q??'').trim().slice(0,2000);
+  if(!msg||chatBusy)return;
+  add('u','Vous',`<p style="margin:0">${esc(msg)}</p>`);
+  $('#q').value='';
+  setChatBusy(true);
+  const loader=add('a','Agent superviseur','<p style="margin:0" class="muted">Analyse en cours…</p>');
+  try{
+    const res=await fetch('/carbusmart/chat',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({message:msg,mode:'multi',threadId:chatThread})
+    });
+    const data=await res.json().catch(()=>({}));
+    loader.remove();
+    if(!res.ok){
+      const errMsg=res.status===401
+        ?"Accès au serveur d'agents non autorisé (jeton proxy manquant)."
+        :(data.erreur||data.error||('Erreur du serveur d’agents ('+res.status+')'));
+      throw new Error(errMsg);
+    }
+    const outils=Array.isArray(data.outils)?data.outils:[];
+    const texte=(data.texte||'').trim()||(data.enAttenteValidation?'Action préparée : elle attend une validation humaine avant diffusion.':'Aucune réponse générée.');
+    const meta=[];
+    if(outils.length)meta.push('Outils : '+outils.join(', '));
+    if(typeof data.dureeMs==='number')meta.push((data.dureeMs/1000).toFixed(1).replace('.',',')+' s');
+    const noteVal=data.enAttenteValidation?'<p class="small muted" style="margin:6px 0 0">Action soumise à validation humaine.</p>':'';
+    add('a',nomAgent(outils),`<p style="margin:0;white-space:pre-wrap">${esc(texte)}</p>${noteVal}`,meta.join(' · '));
+  }catch(err){
+    loader.remove();
+    const msgErr=err&&err.message?err.message:"Impossible de joindre le serveur d'agents.";
+    add('a','Assistant CarbuSmart',`<p style="margin:0;color:var(--danger)">${esc(msgErr)}</p>`);
+  }finally{
+    setChatBusy(false);
+    $('#q').focus();
+  }
+}
+$('#askf').onsubmit=e=>{e.preventDefault();ask($('#q').value)};
 $('#sugg').onclick=e=>{const b=e.target.closest('button');if(b)ask(b.textContent)};
 add('a','Agent superviseur','<p style="margin:0">Bonjour. Posez une question sur les prix, les stations ou les économies de votre flotte. Je réponds uniquement à partir des données, avec leur date.</p>');
-ask('Gazole le moins cher près de La Seyne-sur-Mer');
 
 
 // ===== carte

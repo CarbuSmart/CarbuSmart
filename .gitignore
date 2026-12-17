@@ -1,5 +1,12 @@
 # Environnement et secrets
 .env
+.env.*
+!.env.example
+!agents/.env.example
+
+# Dépendances et build Mastra
+node_modules/
+.mastra/
 
 # Données volumineuses et logs
 *.csv
